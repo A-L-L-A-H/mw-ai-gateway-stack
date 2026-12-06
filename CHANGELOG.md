@@ -43,4 +43,4 @@ All notable CALO changes are recorded here. Versions use Semantic Versioning; re
 - Initial post-launch fix: `db752cd` (Redis startup graceful degradation), merged as `74e1d20`.
 - Local verification for this release: `bun run build` — 3 typechecks, 52 Bun tests, 19 Vitest tests, all green.
 - Installer verification: `scripts/install.ps1 -ConfigureOnly` generates four secrets of the expected length, is idempotent on re-run, and never prints secret values.
-- This release's production deployment will be recorded after the code changes pass review and verification.
+- Merged to main as `bb4a0ed` (PR #2). Production deployment and live verification pending Coolify deploy.
