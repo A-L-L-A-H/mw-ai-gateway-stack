@@ -181,26 +181,45 @@ export async function streamEngine(
   if (!secret && !current.apiKey) {
     throw new HttpError(503, buildErrorEnvelope({ code: 'UPSTREAM_NOT_CONFIGURED', message: 'Upstream engine is not configured', messageKey: 'error.upstream_not_configured', requestId: randomUUID() }));
   }
-  const response = await fetch(new URL('/v1/chat/completions', current.engineBaseUrl), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${secret ?? current.apiKey}` },
-    body: JSON.stringify({
-      model: chain[0]?.modelId ?? publicModel,
-      messages: body.messages,
-      max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 1024,
-      stream: true,
-    }),
-    signal: requestSignal.signal,
-  });
-  if (!response.ok || !response.body) {
-    throw new HttpError(502, buildErrorEnvelope({ code: 'UPSTREAM_UNAVAILABLE', message: `Upstream error (${response.status})`, messageKey: 'error.upstream_unavailable', requestId: randomUUID() }));
+  let response: Response | undefined;
+  let selectedFallbackAttempts = 0;
+  let lastStatus: number | null = null;
+  for (let attempt = 0; attempt < chain.length; attempt += 1) {
+    const target = chain[attempt];
+    if (!target) break;
+    try {
+      const candidate = await fetch(new URL('/v1/chat/completions', current.engineBaseUrl), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${secret ?? current.apiKey}` },
+        body: JSON.stringify({
+          model: target.modelId,
+          messages: body.messages,
+          max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 1024,
+          stream: true,
+        }),
+        signal: AbortSignal.any([requestSignal.signal, AbortSignal.timeout(target.timeoutMs)]),
+      });
+      if (candidate.ok && candidate.body) {
+        response = candidate;
+        selectedFallbackAttempts = attempt;
+        break;
+      }
+      lastStatus = candidate.status;
+      await candidate.body?.cancel();
+    } catch (error) {
+      if (requestSignal.signal.aborted) throw error;
+      lastStatus = null;
+    }
+  }
+  if (!response?.body) {
+    throw new HttpError(502, buildErrorEnvelope({ code: 'UPSTREAM_UNAVAILABLE', message: lastStatus === null ? 'Upstream unavailable' : `Upstream error (${lastStatus})`, messageKey: 'error.upstream_unavailable', requestId: randomUUID() }));
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const requestId = `calo-chatcmpl-${randomUUID()}`;
   let promptTokens = countTokens(body.messages.map((m) => m.content ?? '').join(''));
   let completionTokens = 0;
-  let fallbackAttempts = 0;
+  let fallbackAttempts = selectedFallbackAttempts;
   let buffer = '';
   try {
     while (true) {

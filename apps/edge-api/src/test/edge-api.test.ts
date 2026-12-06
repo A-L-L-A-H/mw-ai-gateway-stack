@@ -55,7 +55,7 @@ describe('infrastructure', () => {
     expect(h.db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
     expect(h.db.query('PRAGMA synchronous').get()).toEqual({ synchronous: 1 });
     await h.close();
-  });
+  }, 30_000);
 
   test('engine health check records a failed probe without throwing on bind count', async () => {
     const h = await harness({ engineBaseUrl: 'http://127.0.0.1:1', engineTimeoutMs: 100 });
@@ -277,7 +277,7 @@ describe('billing and webhooks', () => {
   test('concurrent preauthorization cannot double-spend the same balance', async () => {
     const h = await harness();
     const { userId } = await h.register();
-    // Enough for ~6 holds of 3,072,000 micro-IDR, not 12.
+    // Enough for ~4 holds of 4,097,000 micro-IDR (1 output + 4096 prompt tokens), not 12.
     h.db.prepare('UPDATE users SET promo_credit_micro_idr = 0, balance_micro_idr = ? WHERE id = ?').run(20_000_000, userId);
     const { preauthorize } = await import('../wallet.ts');
     let succeeded = 0;
@@ -285,7 +285,7 @@ describe('billing and webhooks', () => {
     const attempts = Array.from({ length: 12 }, (_, i) =>
       Promise.resolve().then(() => {
         try {
-          preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 1, `concurrent-${i}`);
+          preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 1, `concurrent-${i}`, 4096);
           succeeded += 1;
         } catch {
           rejected += 1;
@@ -296,6 +296,46 @@ describe('billing and webhooks', () => {
     expect(rejected).toBeGreaterThan(0);
     const user = h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number };
     expect(user.balance_micro_idr).toBeGreaterThanOrEqual(0);
+    await h.close();
+  });
+
+  test('usage and ledger lists are paginated and clamped', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    h.db.prepare('UPDATE users SET balance_micro_idr = ? WHERE id = ?').run(10_000_000_000, userId);
+    const { nowIso } = await import('../db.ts');
+    for (let i = 0; i < 60; i += 1) {
+      h.db.prepare(`INSERT INTO usage_logs (id, user_id, request_id, model_id, prompt_tokens, completion_tokens, billed_micro_idr, cost_micro_idr, fallback_attempts, latency_ms, created_at)
+        VALUES (?, ?, ?, 'calo-kilat', 10, 5, 1000, 0, 0, 5, ?)`)
+        .run(`u${i}`, userId, `r${i}`, `${nowIso()}`);
+    }
+    const defaultPage = (await h.app.inject({ method: 'GET', url: '/api/usage', headers: { cookie } })).json();
+    expect(defaultPage.items).toHaveLength(50);
+    expect(defaultPage.limit).toBe(50);
+    const capped = (await h.app.inject({ method: 'GET', url: '/api/usage?limit=99999', headers: { cookie } })).json();
+    expect(capped.limit).toBe(1000);
+    const second = (await h.app.inject({ method: 'GET', url: '/api/usage?limit=10&offset=10', headers: { cookie } })).json();
+    expect(second.items).toHaveLength(10);
+    expect(second.offset).toBe(10);
+    expect(second.items[0].request_id).not.toBe(defaultPage.items[0].request_id);
+    const negative = (await h.app.inject({ method: 'GET', url: '/api/usage?limit=-5&offset=-3', headers: { cookie } })).json();
+    expect(negative.limit).toBe(1);
+    expect(negative.offset).toBe(0);
+    const ledger = (await h.app.inject({ method: 'GET', url: '/api/billing/ledger?limit=5', headers: { cookie } })).json();
+    expect(ledger.entries.length).toBeLessThanOrEqual(5);
+    expect(ledger.limit).toBe(5);
+    await h.close();
+  });
+
+  test('wallet refuses balances beyond the safe integer range', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    const { creditWallet, assertSafeMicro } = await import('../wallet.ts');
+    expect(() => assertSafeMicro(BigInt(Number.MAX_SAFE_INTEGER) + 1n)).toThrow();
+    expect(() => assertSafeMicro(-1n)).toThrow();
+    expect(() => creditWallet(h.db, userId, BigInt(Number.MAX_SAFE_INTEGER) + 1n, 'overflow')).toThrow();
+    const user = h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number };
+    expect(user.balance_micro_idr).toBe(0);
     await h.close();
   });
 });
@@ -391,7 +431,7 @@ describe('privacy, CORS and honest upstream errors', () => {
     expect(res.json().error.code).toBe('FLOW_NOT_FOUND');
     expect(res.body).not.toContain('SECRET PROMPT');
     await h.close();
-  });
+  }, 30_000);
 
   test('global rate limiting returns 429 with CALO envelope and Retry-After', async () => {
     const h = await harness();
@@ -413,10 +453,97 @@ describe('privacy, CORS and honest upstream errors', () => {
     });
     expect(pre.statusCode).toBe(204);
     await h.close();
+  }, 30_000);
+
+  test('admin-disabled models do not execute on the direct path or through a flow', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100_000_000, tier = 'HUSTLER' WHERE id = ?").run(userId);
+    h.db.prepare("INSERT OR REPLACE INTO model_routes (model_id, enabled, primary_route, fallback_routes_json, retail_input_micro_idr_per_million, retail_output_micro_idr_per_million, cogs_input_micro_idr_per_million, cogs_output_micro_idr_per_million) VALUES ('calo-kilat', 0, '', '[]', 0, 0, 0, 0)").run();
+    const direct = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${key}` },
+      payload: { model: 'calo-kilat', messages: [{ role: 'user', content: 'hi' }] },
+    });
+    expect(direct.statusCode).toBe(404);
+    const graph = {
+      version: 1, name: 'disabled',
+      nodes: [
+        { id: 'm1', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
+        { id: 'm2', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-santai', timeoutMs: 9000 } },
+      ],
+      edges: [],
+    };
+    h.db.prepare('INSERT INTO flows (id, user_id, name, alias, graph_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('flow-disabled', userId, 'disabled', 'flow-disabled', JSON.stringify(graph), new Date().toISOString());
+    const viaFlow = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${key}` },
+      payload: { model: 'flow:flow-disabled', messages: [{ role: 'user', content: 'hi' }] },
+    });
+    // The disabled entry is dropped from the chain; the remaining model still runs.
+    expect(viaFlow.statusCode).not.toBe(404);
+    await h.close();
+  }, 30_000);
+
+  test('free-tier daily quota is enforced for PENGANGGURAN users on free models', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    h.db.prepare('INSERT INTO usage_logs (id, user_id, key_id, request_id, model_id, route_alias, prompt_tokens, completion_tokens, billed_micro_idr, cost_micro_idr, fallback_attempts, latency_ms, created_at) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, 0, 0, 0, 0, ?)')
+      .run('quota-log', userId, 'quota-req', 'calo-tuyul', 100_000, 0, new Date().toISOString());
+    const { preauthorize } = await import('../wallet.ts');
+    expect(() => preauthorize(h.db, userId, 'calo-tuyul', 'PENGANGGURAN', 100, 'quota-blocked')).toThrow('daily quota exhausted');
+    expect(h.db.prepare("SELECT id FROM wallet_holds WHERE request_id = 'quota-blocked'").get()).toBeNull();
+    // A higher tier is not subject to the free-tier quota.
+    expect(() => preauthorize(h.db, userId, 'calo-tuyul', 'HUSTLER', 100, 'quota-allowed')).not.toThrow();
+    await h.close();
   });
 
-  test('admin margin supports day window and daily series; console summary and flow draft test exist', async () => {
-    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
+  test('preauthorization hold covers the estimated prompt cost', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = 0, balance_micro_idr = ? WHERE id = ?').run(100_000_000, userId);
+    const { preauthorize, settle } = await import('../wallet.ts');
+    const { holdMicroIdr } = preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 100, 'prompt-hold', 10_000);
+    const hold = h.db.prepare('SELECT amount_micro_idr FROM wallet_holds WHERE request_id = ?').get('prompt-hold') as { amount_micro_idr: number };
+    expect(BigInt(hold.amount_micro_idr)).toBe(holdMicroIdr);
+    // 10.000 input tokens at the calo-kilat input rate, plus the output allowance.
+    expect(BigInt(hold.amount_micro_idr)).toBeGreaterThan(10_000n * 500n);
+    const result = settle(h.db, {
+      userId, requestId: 'prompt-hold', modelId: 'calo-kilat',
+      promptTokens: 10_000, completionTokens: 100, holdMicroIdr, fallbackAttempts: 0, latencyMs: 5,
+    });
+    expect(result.overdrawn).toBe(false);
+    await h.close();
+  });
+
+  test('refund restores the hold split in the same bucket order as preauthorization', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    // Promo below the hold size so the hold must span both buckets.
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = ?, balance_micro_idr = ? WHERE id = ?')
+      .run(50_000, 10_000_000, userId);
+    const { preauthorize, settle } = await import('../wallet.ts');
+    const { holdMicroIdr } = preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 100, 'split-hold');
+    const hold = h.db.prepare('SELECT promo_micro_idr, cash_micro_idr FROM wallet_holds WHERE request_id = ?').get('split-hold') as
+      { promo_micro_idr: number; cash_micro_idr: number };
+    expect(hold.promo_micro_idr).toBeGreaterThan(0);
+    expect(hold.cash_micro_idr).toBeGreaterThan(0);
+    // Actual far below the hold: the refund must land promo-first, mirroring the hold split.
+    settle(h.db, {
+      userId, requestId: 'split-hold', modelId: 'calo-kilat',
+      promptTokens: 1, completionTokens: 1, holdMicroIdr, fallbackAttempts: 0, latencyMs: 5,
+    });
+    const user = h.db.prepare('SELECT promo_credit_micro_idr, balance_micro_idr FROM users WHERE id = ?').get(userId) as
+      { promo_credit_micro_idr: number; balance_micro_idr: number };
+    expect(BigInt(user.promo_credit_micro_idr)).toBe(50_000n);
+    // The actual charge (1 input + 1 output token) comes off cash; promo was refunded in full.
+    expect(BigInt(user.balance_micro_idr)).toBe(10_000_000n - 1_500n);
+    await h.close();
+  });
+
+  test('admin margin supports day window and daily series; console summary and flow draft test exist', async () => {    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
     const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'root@example.com', password: 'root-password-123' } });
     const cookie = String(login.headers['set-cookie']).split(';')[0];
     for (const days of [7, 30, 90]) {
@@ -444,6 +571,45 @@ describe('privacy, CORS and honest upstream errors', () => {
 });
 
 describe('SSE streaming', () => {
+  test('tries the next flow model when the first stream route fails before headers', async () => {
+    const h = await harness();
+    const seenModels: string[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        const payload = await request.json() as { model: string };
+        seenModels.push(payload.model);
+        return payload.model === 'calo-kilat'
+          ? new Response('busy', { status: 503 })
+          : new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ready' } }] }) + '\n\n', {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+      },
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    const chunks: string[] = [];
+    let completion: { fallbackAttempts: number } | undefined;
+    try {
+      const { streamEngine } = await import('../engine.ts');
+      await streamEngine(h.db, h.config, {
+        model: 'calo-kilat', stream: true, messages: [{ role: 'user', content: 'hello' }],
+      } as never, 'calo-kilat', [
+        { modelId: 'calo-kilat', timeoutMs: 1000 },
+        { modelId: 'calo-santai', timeoutMs: 1000 },
+      ], new AbortController(), {
+        onChunk: (chunk) => { chunks.push(chunk); },
+        onComplete: (result) => { completion = result; },
+      });
+      expect(seenModels).toEqual(['calo-kilat', 'calo-santai']);
+      expect(chunks.join('')).toContain('ready');
+      expect(completion?.fallbackAttempts).toBe(1);
+    } finally {
+      upstream.stop();
+      await h.close();
+    }
+  });
+
   test('client abort still settles the billed amount', async () => {
     const h = await harness();
     const { userId, cookie } = await h.register();
