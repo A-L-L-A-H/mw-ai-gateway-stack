@@ -1,0 +1,89 @@
+name: ai-gateway-stack
+
+networks:
+  ai-gateway-net:
+    driver: bridge
+
+volumes:
+  omniroute-data:
+  omniroute-redis-data:
+  magpie-config:
+  freellmapi-data:
+  ollama-data:
+
+services:
+  omniroute:
+    image: diegosouzapw/omniroute:latest
+    restart: unless-stopped
+    stop_grace_period: 40s
+    ports:
+      - '20128:20128'
+    environment:
+      PORT: 20128
+      DATA_DIR: /app/data
+      REDIS_URL: redis://omniroute-redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
+      API_KEY_SECRET: ${API_KEY_SECRET:?API_KEY_SECRET required}
+      APP_BIND_HOST: 0.0.0.0
+      REQUIRE_API_KEY: 'true'
+      OMNIROUTE_MEMORY_MB: 2048
+    volumes:
+      - omniroute-data:/app/data
+    depends_on:
+      omniroute-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', 'healthcheck.mjs']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - ai-gateway-net
+
+  omniroute-redis:
+    image: redis:8.6.5-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - omniroute-redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - ai-gateway-net
+
+  magpie:
+    image: ghcr.io/yetone/magpie:latest
+    restart: unless-stopped
+    environment:
+      MAGPIE_WEB_KEY: ${MAGPIE_WEB_KEY:?MAGPIE_WEB_KEY required}
+    command: ['web', '--addr', '0.0.0.0:3430', '--no-open']
+    volumes:
+      - magpie-config:/config
+    networks:
+      - ai-gateway-net
+
+  freellmapi:
+    image: ghcr.io/tashfeenahmed/freellmapi:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY required}
+    volumes:
+      - freellmapi-data:/app/server/data
+    networks:
+      - ai-gateway-net
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - ai-gateway-net
