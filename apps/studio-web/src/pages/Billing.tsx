@@ -156,6 +156,7 @@ export function Billing(): React.JSX.Element {
           <h2 id="invoice-title" style={{ fontSize: '1rem' }}>{t('billing.invoice', { id: invoice.invoiceId })}</h2>
           <span className={`badge ${invoice.status === 'PENDING' ? 'badge-volt' : ''}`}>{t(`billing.${invoice.status.toLowerCase()}`)}</span>
           <p className="mono">{formatIdr(invoice.amountIdr)} → {formatIdr(invoice.netCreditedIdr)}</p>
+          {invoice.status === 'PENDING' && <p className="muted" style={{ fontSize: '.78rem' }}>{t('billing.checkoutPending')}</p>}
         </section>
       )}
 

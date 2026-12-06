@@ -82,11 +82,15 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     } catch {
       fail(404, 'FLOW_NOT_FOUND', 'Requested model or flow is unavailable');
     }
+    // Admin can disable a model; a disabled model must not execute on either path.
+    const enabled = db.prepare('SELECT enabled FROM model_routes WHERE model_id = ?').get(publicModel) as { enabled: number } | undefined;
+    if (enabled?.enabled === 0) fail(404, 'FLOW_NOT_FOUND', 'Requested model or flow is unavailable');
     const effectiveMessages = alias ? (() => {
       const guard = flowGuardPrompt(db, alias, userId);
       return guard ? [{ role: 'system' as const, content: guard }, ...body.messages] : body.messages;
     })() : body.messages;
     const payload = { ...body, messages: effectiveMessages } as typeof body;
+    const estimatedPromptTokens = countTokens(effectiveMessages.map((m) => m.content ?? '').join(''));
 
     if (!isConfigured(db, config)) {
       throw new HttpError(503, buildErrorEnvelope({
@@ -97,7 +101,15 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
       }));
     }
 
-    const { holdMicroIdr } = preauthorize(db, userId, publicModel, tier as never, body.max_tokens ?? body.max_completion_tokens, requestId);
+    let holdMicroIdr: bigint;
+    try {
+      ({ holdMicroIdr } = preauthorize(db, userId, publicModel, tier as never, body.max_tokens ?? body.max_completion_tokens, requestId, estimatedPromptTokens));
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : '';
+      if (msg === 'daily quota exhausted') fail(429, 'QUOTA_EXCEEDED', 'Daily quota exhausted', requestId);
+      if (msg === 'insufficient balance' || msg === 'wallet overdrawn') fail(402, 'INSUFFICIENT_BALANCE', 'Insufficient balance', requestId);
+      throw error;
+    }
     const controller = new AbortController();
     const onClientClose = () => controller.abort();
     reply.raw.on('close', onClientClose);
