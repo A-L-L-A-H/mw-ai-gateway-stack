@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "typeRoots": ["../../apps/edge-api/node_modules/@types"],
+    "types": ["bun"]
+  },
+  "include": ["src/**/*.ts"]
+}

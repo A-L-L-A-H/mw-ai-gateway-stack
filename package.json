@@ -1,0 +1,14 @@
+{
+  "name": "calo-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc -p packages/calo-core/tsconfig.json --noEmit",
+    "build": "bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

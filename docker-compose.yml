@@ -10,6 +10,7 @@ volumes:
   magpie-config:
   freellmapi-data:
   ollama-data:
+  calo-edge-data:
 
 services:
   omniroute:
@@ -85,5 +86,64 @@ services:
       OLLAMA_KEEP_ALIVE: 24h
     volumes:
       - ollama-data:/root/.ollama
+    networks:
+      - ai-gateway-net
+
+  calo-edge-api:
+    build:
+      context: .
+      dockerfile: apps/edge-api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - '4000'
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_PATH: /app/data/calo.sqlite
+      DATABASE_PATH: /app/data/calo.sqlite
+      REDIS_URL: redis://omniroute-redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY required}
+      ENGINE_CONFIG_ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      OMNIROUTE_URL: http://omniroute:20128
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      CALO_ADMIN_EMAIL: ${CALO_ADMIN_EMAIL:-}
+      CALO_ADMIN_PASSWORD: ${CALO_ADMIN_PASSWORD:-}
+      BOOTSTRAP_HMAC_SECRET: ${BOOTSTRAP_HMAC_SECRET:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://calo.e-isp.id}
+      DEV_SANDBOX_ENABLED: 'false'
+    volumes:
+      - calo-edge-data:/app/data
+    depends_on:
+      omniroute-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - ai-gateway-net
+
+  calo-studio-web:
+    build:
+      context: .
+      dockerfile: apps/studio-web/Dockerfile
+      args:
+        VITE_DEV_SANDBOX: ${VITE_DEV_SANDBOX:-false}
+    restart: unless-stopped
+    expose:
+      - '80'
+    depends_on:
+      calo-edge-api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:80/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - ai-gateway-net

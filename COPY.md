@@ -1,137 +1,107 @@
-# CALO — AI Gateway SaaS (Narasi Produk)
+# CALO — Official Bilingual Copy & Messaging (`calo.e-isp.id`)
 
-*Bukan pasaran. Grunge, chaos, dan sedikit gila. Dibuat untuk orang awam yang cuma mau AI yang nyala, gratis untuk mulai, dan nggak usah mikir teknis.*
+*Street-smart, grunge, chaos terkontrol, Gen Z. Dibuat untuk orang awam, UMKM, dan indie hacker yang cuma butuh AI kenceng, murah, bisa bayar QRIS, tanpa hafal istilah teknis.*
 
 ---
 
 ## Hero (ID / EN)
 
 **ID**
-> Nggak usah jadi developer AI. Cuma mau AI yang cepet, murah, dan nggak ngeleh?
-> CALO. Satu kunci, banyak model, satu tagihan. Gratis buat mulai. Chaos level: terkontrol.
+> Dunia nggak butuh lagi landing page ungu korporat.
+> Lu cuma butuh AI yang nyala cepet, bayarnya bisa QRIS gocapan, ada alur visual segampang nyambungin kabel colokan, dan nggak tumbang tengah malam.
+> **CALO.** Satu kunci buat semua jalur intelijen. Gratis buat mulai. Chaos level: terkontrol.
 
 **EN**
-> Not an AI dev. Just want AI that's fast, cheap, and doesn't suck?
-> CALO. One key, many models, one bill. Free to start. Chaos level: contained.
+> The world doesn't need another purple-gradient corporate AI pitch.
+> You just need fast intelligence, local QRIS/wallet top-ups or global cards, a visual drag-and-drop fallback flow, and zero Big-Tech drama.
+> **CALO.** One key. Full-throttle routing. Free to start. Chaos level: contained.
 
 ---
 
 ## Apa itu CALO? / What is CALO?
 
-CALO itu gateway AI buat semua orang. Satu akun, satu kunci, masuk ke ribuan model. Tanpa daftar di tiap penyedia, tanpa kelola sekumpulan API key yang bikin pusing. Ada **alias model** yang nggak perlu hafal kode aneh, dan ada **flow visual** buat ngatur urutan prioritas sama fallback.
-
-CALO is the AI gateway for normies. One account, one key, access to thousands of models. No per-provider signup, no API key juggling. Got **memorable model aliases** and a **visual flow** for priority chains and fallbacks.
+- **ID:** CALO adalah **Calo Resmi AI Dunia**. Satu akun, satu API key, langsung dapet akses ke armada model siap tempur milik CALO tanpa perlu daftar ke puluhan provider luar, tanpa pusing kode model yang ribet, dan tanpa kartu kredit luar negeri. Tinggal pilih karakter modelnya, sambungin node flow-nya, beres.
+- **EN:** CALO is your underground high-performance AI syndicate. One account, one drop-in OpenAI-compatible key, instant access to CALO's native model fleet—no juggling provider accounts, no decoding cryptic model strings, and built-in visual fallback chains.
 
 ---
 
 ## Siapa yang Cocok? / Who is it for?
 
-| | ID | EN |
+| Segmen | ID | EN |
 |---|---|---|
-| **Pengusaha kecil** | AI buat CS, konten, invoice. Nggak usah mikir teknis. | AI for support, content, invoicing. No tech thinking required. |
-| **Freelancer / Konten kreator** | Banyak model satu tempat, pilih yang paling oke tiap tugas. | Many models in one place, pick the best per task. |
-| **Startup / Perusahaan** | Satu gateway buat tim, kontrol biaya, rate limit per user. | One gateway for team, cost control, per-user rate limits. |
-| **Orang awam / Pemula** | Gratis mulai, antarmuka simpel, nggak usah coding. | Free to start, simple UI, no coding needed. |
+| **Hustler / UMKM Digital** | AI buat CS WhatsApp, caption jualan, rekap struk, sampai balas chat toko. Top-up mulai Rp 10.000 via QRIS. | AI for customer support, store copy, receipt OCR, and ops automation. Top up from Rp 10k via QRIS. |
+| **Indie Hacker / Gen Z Dev** | Satu endpoint OpenAI-compatible (`calo-api.e-isp.id/v1`), auto-fallback anti-tumbang, latency routing <15ms. | Drop-in OpenAI-compatible endpoint (`calo-api.e-isp.id/v1`), automatic failover, sub-15ms routing overhead. |
+| **Kreator & Freelancer** | Pilih model berkarakter sesuai mood kerja: ngebut, santai, puitis, atau brutal ngeberesin tugas berat. | Pick character-driven models tailored per task—from instant spam filtering to heavy multi-step synthesis. |
+| **Agensi & Tim Produk** | Kontrol kuota, pantau margin & penggunaan real-time, atur jalur failover lewat canvas visual. | Team rate limits, real-time usage telemetry, and visual node-based routing policies. |
 
 ---
 
-## Alias Model — Lucu, Funky, Absurd, Chaos (ID + Global)
+## Armada Model Resmi CALO / The CALO Native Fleet
 
-Alias itu nama panggilan model AI biar nggak usah hafal `gpt-4o-mini` atau `llama-3.1-70b`. Di CALO, tiap model punya nama yang mudah diingat — beberapa sengaja aneh biar nggak lupa.
+CALO memperkenalkan armada model eksklusif kami sendiri. Pengguna memilih berdasarkan **kecepatan, karakter kerja, dan biaya**—bukan kode teknis pihak ketiga.
 
-| Alias | Model Asli | Vibe / Keterangan |
-|-------|-----------|-------------------|
-| **Si Kecil** | `gpt-4o-mini` | Ringan, cepet, tugas sehari-hari. Ramah dompet. |
-| **Si Tangguh** | `gpt-4o` | Cerdas, kuat, tugas berat. |
-| **Ndeso** | `llama-3.1-8b` | Lokal, ringan, gratis, nggak ada batas aneh. |
-| **Jago Baca** | `claude-3-haiku` | Baca dokumen panjang cepet, murah. |
-| **Pikiran Dalam** | `claude-3-sonnet` | Analisis dalam, coding, tulisan panjang. |
-| **Otak Kecil** | `llama-3.1-70b` | Besar, cerdas, tugas parah. |
-| **Nongkrong** | `deepseek-chat` | Diskusi santai, brainstorming. |
-| **Jago Kode** | `codestral` | Coding dan debugging. |
-| **Bertaut** | `mistral-7b` | Cepet, ringan, andal. |
-| **Ngebor** | `gemini-1.5-flash` | Multimodal, cepet, fleksibel. |
-| **Kucing Hitam** | `dolphin-2.9` | Bebas, nggak terlalu dibatasi. |
-| **Ojol** | `qwen-2.5-72b` | Cepet sampai tujuan, hemat biaya. |
-| **Bangsat** | `llama-3.1-405b` | Gila gede, parah, buat yang butuh kekuatan. |
-| **Gemuk** | `mixtral-8x22b` | Banyak otak, banyak tenaga. |
-| **Lucu** | `gemma-7b` | Kecil, imut, nggak berani. |
-| **Gila** | `nemotron-4-340b` | Nggak masuk akal, tapi kadang benar. |
+| Model ID | Nama / Persona | Keahlian Utama (ID / EN) | Tier |
+|---|---|---|---|
+| `calo-tuyul` | **CALO TUYUL** *(The Pocket Goblin)* | **ID:** Lincah, ngebut, gratisan buat tugas remeh: routing, filter spam, ekstraksi JSON, balas chat kilat.<br>**EN:** Nimble, blazing fast, free-tier goblin built for routing, spam filtering, JSON extraction, and snappy replies. | Free & All Tiers |
+| `calo-kilat` | **CALO KILAT** *(Sub-Zero Latency)* | **ID:** Belum selesai mikir, jawabannya udah nongol. Cocok buat autocomplete & voice/chat real-time.<br>**EN:** Sub-zero latency responder built for real-time inline completion and voice bots. | All Tiers |
+| `calo-santai` | **CALO SANTAI** *(The Chill Barista)* | **ID:** Ramah, luwes, gaya tongkrongan santun. Jagoan admin CS WhatsApp, Telegram, & copy harian.<br>**EN:** Warm, conversational specialist for customer support and everyday social copy. | All Tiers |
+| `calo-baperan` | **CALO BAPERAN** *(Sentimental Copywriter)* | **ID:** Spesialis storytelling jualan, caption TikTok/IG yang ngena, dan email persuasif.<br>**EN:** Persuasive hook writer for social feeds, storytelling campaigns, and conversion copy. | All Tiers |
+| `calo-nembak` | **CALO NEMBAK** *(The Fast-Pass)* | **ID:** Nggak pake antre, ide liar & eksploratif. Cocok buat brainstorming dan penulisan kreatif.<br>**EN:** Zero-friction creative sprinter for ideation, drafting, and bold tonal variety. | Free Quota & Paid |
+| `calo-preman` | **CALO PREMAN** *(The Enforcer)* | **ID:** Berotot, dingin, langsung eksekusi. Hajar coding full-stack, logika kompleks, dan dokumen panjang.<br>**EN:** Heavy-duty enforcer for full-stack code generation, complex reasoning, and long documents. | Starter & Pro |
+| `calo-sakti` | **CALO SAKTI** *(The Visionary)* | **ID:** Mata tajem buat baca foto struk, tabel kusut, tangkapan layar error, dan diagram sistem.<br>**EN:** Multi-modal specialist for parsing invoices, screenshots, tables, and architecture diagrams. | Starter & Pro |
+| `calo-orang-dalem` | **CALO ORANG DALEM** *(The Syndicate Chief)* | **ID:** Kasta tertinggi buat sintesis multi-langkah berpresisi tinggi. Lu nggak perlu tanya jalurnya dari mana.<br>**EN:** Flagship tier for deep multi-step synthesis and high-stakes analytical accuracy. | Pro & Syndicate |
 
-> Alias bisa diganti, digabung, atau bikin sendiri di panel admin. Nama di atas contoh awal — bebas bikin versi Indonesia, Inggris, atau campuran acak.
+> *Catatan untuk Admin:* Routing internal di balik setiap model CALO dikelola secara penuh oleh admin di **Admin Hub** dan engine **OmniRoute**—tanpa pernah mengekspos identitas provider/model belakang ke klien atau respons API.
 
 ---
 
 ## Fitur Unggulan / Key Features
 
-### 1. Satu Kunci, Semua Model / One Key, All Models
-Satu API key CALO buat semua model yang aktif. Nggak usah kelola kunci tiap penyedia.
-
-### 2. Flow Visual / Visual Flow
-Ngatur urutan model dan fallback secara visual di admin. Contoh: coba **Si Kecil** dulu, gagal → **Si Tangguh**, masih gagal → **Ndeso**.
-
-### 3. Gratis untuk Memulai / Free Tier
-Tier gratis buat pengguna awal. Coba dulu baru berlangganan.
-
-### 4. Multi Bahasa / Multi-language
-Antarmuka CALO ada Bahasa Indonesia dan English. Pilih di pojok kanan atas.
-
-### 5. Harga Transparan / Transparent Pricing
-Tidak ada biaya tersembunyi. Bayar sesuai pakai, atau paket bulanan.
+1. **Satu Kunci, Semua Jalur (`One Key, Every Route`)** — Satu API key `calo_live_sk_...` kompatibel langsung dengan OpenAI SDK, LangChain, Cursor, Vercel AI SDK, dan skrip bot WhatsApp.
+2. **Visual Flow Canvas (`Drag, Wire, Survive`)** — Susun jalur prioritas dan fallback secara visual: misal `calo-preman` → timeout > 3s → `calo-nembak` → `calo-santai`.
+3. **Gratis Untuk Mulai (`PENGANGGURAN` Tier)** — Mulai Rp 0 dengan kuota harian `calo-tuyul` + jatah coba `calo-nembak`. Tanpa kartu kredit.
+4. **Top-Up Rasa Lokal (`QRIS & E-Wallet`)** — Isi saldo mulai Rp 10.000 lewat QRIS, GoPay, DANA, OVO, ShopeePay, atau VA (Rp 50.000+), plus kartu/crypto global.
+5. **Dwibahasa ID / EN (`Bilingual Native`)** — Ganti bahasa antarmuka satu klik di header tanpa terjemahan kaku.
 
 ---
 
 ## Flow Pelanggan / Customer Flow
 
-```
-1. Daftar di calo.ai (gratis)
+```text
+1. Masuk ke https://calo.e-isp.id (Daftar gratis 10 detik)
    ↓
-2. Dapatkan satu API key di dashboard
+2. Salin API Key instan (calo_live_sk_xxxx) & base_url: https://calo-api.e-isp.id/v1
    ↓
-3. Pilih model via alias (contoh: "Si Kecil")
+3. Pakai langsung model gratis (`calo-tuyul`) atau rakit jalur di Visual Flow Canvas
    ↓
-4. Panggil API CALO dari aplikasi lu
+4. Top-up saldo santai via QRIS mulai Rp 10.000 kalau butuh power lebih gede
    ↓
-5. CALO route ke model terbaik, fallback otomatis
-   ↓
-6. Lihat penggunaan & biaya di admin
+5. Pantau pemakaian token, saldo Rupiah, dan latency real-time di dashboard
 ```
 
 ---
 
 ## Flow Admin / Admin Flow
 
-```
-1. Kelola pengguna & API key
+```text
+1. Pantau Radar Margin & Saldo Escrow di Admin Hub (https://calo.e-isp.id/admin)
    ↓
-2. Atur model alias & prioritas
+2. Atur harga jual per 1M token & paket langganan secara instan
    ↓
-3. Set rate limit & kuota per user
+3. Petakan setiap model CALO ke pool mesin di OmniRoute Engine (https://calo-engine.e-isp.id)
    ↓
-4. Lihat analitik penggunaan & biaya
-   ↓
-5. Atur harga & paket langganan
+4. Aktifkan failover otomatis & shield anti-scraping Free Tier di Redis rate-limiter
 ```
 
 ---
 
-## Tagline Pilihan
+## Endpoint Resmi / Official Surfaces
 
-- "AI untuk semua, tanpa pusing."
-- "Satu kunci, ribuan model."
-- "Cepat, murah, gratis buat mulai."
-- "Gateway AI buat orang awam."
-- "Chaos, tapi nyala."
-
----
-
-## Kontak / Support
-
-- Website: `https://omniroute.e-isp.id` (via gateway)
-- Dashboard: `https://omniroute.e-isp.id/dashboard`
-- Email: `support@calo.ai`
+- **Web Portal & Visual Studio:** `https://calo.e-isp.id`
+- **OpenAI-Compatible Edge Gateway:** `https://calo-api.e-isp.id/v1`
+- **OpenAPI / Swagger Docs (Edge):** `https://calo-api.e-isp.id/docs`
+- **Internal Engine Dashboard (Admin Only):** `https://calo-engine.e-isp.id/dashboard`
 
 ---
 
-*CALO — AI Gateway buat Indonesia dan Dunia. Grunge soul, chaos in execution.*
-
+*CALO — Calo Resmi AI Dunia. Tampilan jalanan, mesin militer.*

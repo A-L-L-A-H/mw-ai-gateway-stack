@@ -1,4 +1,4 @@
-# BRAND MANIFESTO: CALO (CALO.AI)
+# BRAND MANIFESTO: CALO (`calo.e-isp.id`)
 **The Underground High-Performance AI Syndicate**
 *Versi: 1.0 · Portabilitas: ID/EN Bilingual · Vibe: Grunge, Chaos, Street-Smart, Brutally Fast, Absurdly Honest*
 

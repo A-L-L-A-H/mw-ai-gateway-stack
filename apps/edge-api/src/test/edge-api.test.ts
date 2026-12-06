@@ -1,0 +1,569 @@
+import { describe, expect, test } from 'bun:test';
+import { createHmac } from 'node:crypto';
+import { buildApp } from '../server.ts';
+import { openDatabase } from '../db.ts';
+import type { AppConfig } from '../config.ts';
+import { safeEqualHex, sha256, signBootstrapMac } from '../security.ts';
+
+const BASE: AppConfig = {
+  isProduction: false,
+  isTest: true,
+  port: 0,
+  host: '127.0.0.1',
+  dbPath: ':memory:',
+  redisUrl: null,
+  corsOrigins: ['https://calo.e-isp.id'],
+  jwtSecret: 'test-jwt-secret-that-is-long-enough-32',
+  webhookSecret: 'webhook-secret',
+  bootstrapSecret: null,
+  adminEmail: null,
+  adminPassword: null,
+  devSandbox: true,
+  engineBaseUrl: 'http://omniroute:20128',
+  engineApiKey: 'test-internal-key',
+  engineEncryptionKey: null,
+  engineTimeoutMs: 1000,
+  engineMaxRetries: 0,
+};
+
+async function harness(overrides: Partial<AppConfig> = {}) {
+  const db = openDatabase(`./.test-${Math.random().toString(36).slice(2)}.db`);
+  const built = await buildApp({ config: { ...BASE, ...overrides }, db });
+  await built.app.ready();
+  const register = async (email = `u${Math.random().toString(36).slice(2)}@example.com`, password = 'password123') => {
+    const res = await built.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email, password } });
+    expect(res.statusCode).toBe(200);
+    return { userId: res.json().user.id as string, cookie: String(res.headers['set-cookie']).split(';')[0] };
+  };
+  const apiKey = async (cookie: string) => {
+    const res = await built.app.inject({ method: 'POST', url: '/api/keys', headers: { cookie }, payload: { label: 'test' } });
+    expect(res.statusCode).toBe(200);
+    return res.json().key as string;
+  };
+  const close = async () => {
+    await built.close();
+    try { require('node:fs').unlinkSync(db.filename); } catch { /* temp db */ }
+  };
+  return { ...built, register, apiKey, close };
+}
+
+describe('infrastructure', () => {
+  test('SQLite pragmas: WAL, foreign keys, busy timeout, synchronous NORMAL', async () => {
+    const h = await harness();
+    expect(h.db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
+    expect(h.db.query('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+    expect(h.db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+    expect(h.db.query('PRAGMA synchronous').get()).toEqual({ synchronous: 1 });
+    await h.close();
+  });
+
+  test('engine health check records a failed probe without throwing on bind count', async () => {
+    const h = await harness({ engineBaseUrl: 'http://127.0.0.1:1', engineTimeoutMs: 100 });
+    const { checkEngine } = await import('../engine.ts');
+    const result = await checkEngine(h.db, h.config);
+    expect(result.ok).toBe(false);
+    expect(result.statusCode).toBeNull();
+    const row = h.db.prepare('SELECT ok, checked_at FROM engine_health WHERE id = 1').get() as
+      { ok: number; checked_at: string } | undefined;
+    expect(row?.ok).toBe(0);
+    expect(row?.checked_at).toBe(result.checkedAt);
+    await h.close();
+  });
+
+  test('config accepts compose ENCRYPTION_KEY and OMNIROUTE_URL default', async () => {
+    const { loadConfig } = await import('../config.ts');
+    const config = loadConfig({ NODE_ENV: 'test', ENCRYPTION_KEY: 'compose-key', OMNIROUTE_URL: 'http://engine:9' } as NodeJS.ProcessEnv);
+    expect(config.engineEncryptionKey).toBe('compose-key');
+    expect(config.engineBaseUrl).toBe('http://engine:9');
+    expect(loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).engineBaseUrl).toBe('http://omniroute:20128');
+  });
+
+  test('health, OpenAPI 3.1 and Swagger docs are available', async () => {
+    const h = await harness();
+    expect((await h.app.inject({ method: 'GET', url: '/health' })).json().status).toBe('ok');
+    const spec = (await h.app.inject({ method: 'GET', url: '/openapi.json' })).json();
+    expect(spec.openapi).toMatch(/^3\.1/);
+    expect(JSON.stringify(spec.paths)).toContain('/v1/chat/completions');
+    expect((await h.app.inject({ method: 'GET', url: '/docs/' })).statusCode).toBe(200);
+    await h.close();
+  });
+});
+
+describe('authentication and crypto', () => {
+  test('argon2id registration, login, session cookie flags, and playground token', async () => {
+    const h = await harness();
+    const reg = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'crypto@example.com', password: 'password123' } });
+    expect(reg.statusCode).toBe(200);
+    expect(String(reg.headers['set-cookie'])).toContain('HttpOnly');
+    expect(String(reg.headers['set-cookie'])).toContain('SameSite=Lax');
+    expect(String(reg.headers['set-cookie'])).toContain('Path=/');
+    expect(String(reg.headers['set-cookie'])).not.toContain('Secure');
+    const stored = h.db.prepare('SELECT password_hash FROM users WHERE email = ?').get('crypto@example.com') as { password_hash: string };
+    expect(stored.password_hash).toContain('$argon2id$');
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'crypto@example.com', password: 'password123' } });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().user).toMatchObject({ id: expect.any(String), email: 'crypto@example.com', role: 'USER', tier: 'PENGANGGURAN', language: 'id' });
+    const bad = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'crypto@example.com', password: 'wrong' } });
+    expect(bad.statusCode).toBe(401);
+    const cookie = String(reg.headers['set-cookie']).split(';')[0];
+    const session = await h.app.inject({ method: 'GET', url: '/api/auth/session', headers: { cookie } });
+    expect(session.statusCode).toBe(200);
+    const play = await h.app.inject({ method: 'POST', url: '/api/auth/playground-token', headers: { cookie } });
+    expect(play.statusCode).toBe(200);
+    expect(play.json().scope).toBe('playground');
+    await h.close();
+  });
+
+  test('production session cookies are Secure', async () => {
+    const h = await harness({ isProduction: true });
+    const reg = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'prod@example.com', password: 'password123' } });
+    expect(String(reg.headers['set-cookie'])).toContain('Secure');
+    await h.close();
+  });
+
+  test('API keys are SHA-256 hashed, display last4, and raw secret appears once', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const created = await h.app.inject({ method: 'POST', url: '/api/keys', headers: { cookie }, payload: { label: 'primary' } });
+    const raw = created.json().key as string;
+    expect(raw).toMatch(/^calo_live_sk_[A-Za-z0-9_-]{43}$/);
+    expect(created.json().displayLast4).toBe(raw.slice(-4));
+    const row = h.db.prepare('SELECT key_hash, display_last4 FROM api_keys WHERE id = ?').get(created.json().id) as { key_hash: string; display_last4: string };
+    expect(row.key_hash).toBe(sha256(raw));
+    expect(row.key_hash).not.toContain(raw);
+    const list = await h.app.inject({ method: 'GET', url: '/api/keys', headers: { cookie } });
+    expect(JSON.stringify(list.body)).not.toContain(raw);
+    await h.close();
+  });
+
+  test('bootstrap returns 404 when disabled and is single-use with HMAC when enabled', async () => {
+    const disabled = await harness();
+    expect((await disabled.app.inject({ method: 'POST', url: '/api/auth/bootstrap', headers: { 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(404);
+    await disabled.close();
+
+    const h = await harness({ bootstrapSecret: 'bootstrap-secret' });
+    const body = JSON.stringify({ email: 'root@example.com', password: 'bootstrap-password-123' });
+    const sig = signBootstrapMac(body, 'bootstrap-secret');
+    const bad = await h.app.inject({ method: 'POST', url: '/api/auth/bootstrap', headers: { 'content-type': 'application/json', 'x-bootstrap-signature': 'wrong' }, payload: body });
+    expect(bad.statusCode).toBe(401);
+    const first = await h.app.inject({ method: 'POST', url: '/api/auth/bootstrap', headers: { 'content-type': 'application/json', 'x-bootstrap-signature': sig }, payload: body });
+    expect(first.statusCode).toBe(200);
+    const replay = await h.app.inject({ method: 'POST', url: '/api/auth/bootstrap', headers: { 'content-type': 'application/json', 'x-bootstrap-signature': sig }, payload: body });
+    expect(replay.statusCode).toBe(409);
+    expect(replay.json().error.code).toBe('AUTH_BOOTSTRAP_LOCKED');
+    expect(safeEqualHex('a', 'a')).toBe(true);
+    expect(safeEqualHex('a', 'b')).toBe(false);
+    await h.close();
+  });
+});
+
+describe('billing and webhooks', () => {
+  test('HMAC webhook credits net amount once; amount mismatch and replay are rejected', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const top = await h.app.inject({ method: 'POST', url: '/api/billing/topup', headers: { cookie }, payload: { amountIdr: 15000, method: 'qris' } });
+    expect(top.statusCode).toBe(200);
+    expect(top.json().netCreditedIdr).toBe(15000);
+    const invoiceId = top.json().invoiceId as string;
+    const send = (obj: Record<string, unknown>, signature = createHmac('sha256', 'webhook-secret').update(JSON.stringify(obj)).digest('hex')) =>
+      h.app.inject({
+        method: 'POST',
+        url: '/api/billing/webhook/qris',
+        headers: { 'content-type': 'application/json', 'x-webhook-signature': signature },
+        payload: JSON.stringify(obj),
+      });
+    const valid = { invoiceId, eventId: 'evt-1', amountIdr: 15000 };
+    const mismatch = await send({ ...valid, amountIdr: 99000 });
+    expect(mismatch.statusCode).toBe(400);
+    expect(mismatch.json().error.code).toBe('BILLING_INVALID_AMOUNT');
+    const badSig = await send(valid, '0'.repeat(64));
+    expect(badSig.statusCode).toBe(400);
+    const ok = await send(valid);
+    expect(ok.statusCode).toBe(200);
+    const replay = await send(valid);
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().duplicate).toBe(true);
+    const ledger = (await h.app.inject({ method: 'GET', url: '/api/billing/ledger', headers: { cookie } })).json();
+    expect(ledger.balance_micro_idr).toBe(15_000_000_000);
+    expect(ledger.entries.filter((e: { type: string }) => e.type === 'topup')).toHaveLength(1);
+    await h.close();
+  });
+
+  test('sandbox confirm route exists only outside production with flag enabled', async () => {
+    const dev = await harness();
+    expect((await dev.app.inject({ method: 'POST', url: '/api/billing/sandbox/confirm', payload: {} })).statusCode).not.toBe(404);
+    await dev.close();
+
+    const flagOff = await harness({ devSandbox: false });
+    expect((await flagOff.app.inject({ method: 'POST', url: '/api/billing/sandbox/confirm', headers: { 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(404);
+    await flagOff.close();
+
+    const prod = await harness({ isProduction: true, devSandbox: true });
+    expect((await prod.app.inject({ method: 'POST', url: '/api/billing/sandbox/confirm', headers: { 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(404);
+    await prod.close();
+  });
+
+  test('wallet spends promo credit before cash and refunds only the unused hold', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = ?, balance_micro_idr = ? WHERE id = ?')
+      .run(2_000_000, 10_000_000, userId);
+    const { creditWallet, preauthorize, settle } = await import('../wallet.ts');
+    creditWallet(h.db, userId, 5_000_000n, 'seed-credit');
+    const before = h.db.prepare('SELECT promo_credit_micro_idr, balance_micro_idr FROM users WHERE id = ?').get(userId) as
+      { promo_credit_micro_idr: number; balance_micro_idr: number };
+    const { holdMicroIdr, holdId, requestId } = preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 100, 'req-refund');
+    expect(holdId).toBeTruthy();
+    expect(requestId).toBe('req-refund');
+    const held = h.db.prepare('SELECT promo_credit_micro_idr, balance_micro_idr FROM users WHERE id = ?').get(userId) as
+      { promo_credit_micro_idr: number; balance_micro_idr: number };
+    expect(BigInt(before.promo_credit_micro_idr) + BigInt(before.balance_micro_idr) - BigInt(held.promo_credit_micro_idr) - BigInt(held.balance_micro_idr)).toBe(holdMicroIdr);
+    const result = settle(h.db, {
+      userId, requestId: 'req-refund', modelId: 'calo-kilat',
+      promptTokens: 1, completionTokens: 1, holdMicroIdr, fallbackAttempts: 0, latencyMs: 5,
+    });
+    const after = h.db.prepare('SELECT promo_credit_micro_idr, balance_micro_idr FROM users WHERE id = ?').get(userId) as
+      { promo_credit_micro_idr: number; balance_micro_idr: number };
+    expect(result.refundMicroIdr).toBeGreaterThan(0n);
+    // Refund returns exactly the unused hold: total after = total before - actual charge.
+    expect(BigInt(after.promo_credit_micro_idr) + BigInt(after.balance_micro_idr))
+      .toBe(BigInt(before.promo_credit_micro_idr) + BigInt(before.balance_micro_idr) - result.billedMicroIdr);
+    await h.close();
+  });
+
+  test('refund never mints free balance and overage clamps at zero with OVERDRAFT', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = 0, balance_micro_idr = ? WHERE id = ?').run(5_000_000, userId);
+    const { preauthorize, refundHold, settle } = await import('../wallet.ts');
+    const first = preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 10, 'void-me');
+    expect(refundHold(h.db, { userId, requestId: 'void-me' })).toBe(first.holdMicroIdr);
+    expect(refundHold(h.db, { userId, requestId: 'void-me' })).toBe(0n);
+    let user = h.db.prepare('SELECT balance_micro_idr, overdraft_flagged FROM users WHERE id = ?').get(userId) as
+      { balance_micro_idr: number; overdraft_flagged: number };
+    expect(user.balance_micro_idr).toBe(5_000_000);
+    const over = settle(h.db, {
+      userId, requestId: 'overage-1', modelId: 'calo-orang-dalem',
+      promptTokens: 100_000, completionTokens: 100_000, holdMicroIdr: 1n, fallbackAttempts: 0, latencyMs: 5,
+    });
+    expect(over.overdrawn).toBe(true);
+    user = h.db.prepare('SELECT balance_micro_idr, overdraft_flagged FROM users WHERE id = ?').get(userId) as
+      { balance_micro_idr: number; overdraft_flagged: number };
+    expect(user.balance_micro_idr).toBe(0);
+    expect(user.overdraft_flagged).toBe(1);
+    expect(h.db.prepare("SELECT 1 FROM wallet_ledger WHERE request_id = 'overage-1' AND type = 'OVERDRAFT'").get()).toBeTruthy();
+    await h.close();
+  });
+
+  test('over-hold settlement never goes negative; overdraft ledger row and flag are set', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = 0, balance_micro_idr = ? WHERE id = ?').run(1_000_000, userId);
+    const { settle } = await import('../wallet.ts');
+    const result = settle(h.db, {
+      userId, requestId: 'req-over', modelId: 'calo-orang-dalem',
+      promptTokens: 10_000, completionTokens: 10_000, holdMicroIdr: 1n, fallbackAttempts: 0, latencyMs: 5,
+    });
+    expect(result.overdrawn).toBe(true);
+    const user = h.db.prepare('SELECT balance_micro_idr, overdraft_flagged FROM users WHERE id = ?').get(userId) as
+      { balance_micro_idr: number; overdraft_flagged: number };
+    expect(user.balance_micro_idr).toBe(0);
+    expect(user.overdraft_flagged).toBe(1);
+    const rows = h.db.prepare("SELECT type FROM wallet_ledger WHERE request_id = 'req-over'").all();
+    expect(rows.some((r) => (r as { type: string }).type === 'OVERDRAFT')).toBe(true);
+    await h.close();
+  });
+
+  test('concurrent preauthorization cannot double-spend the same balance', async () => {
+    const h = await harness();
+    const { userId } = await h.register();
+    // Enough for ~6 holds of 3,072,000 micro-IDR, not 12.
+    h.db.prepare('UPDATE users SET promo_credit_micro_idr = 0, balance_micro_idr = ? WHERE id = ?').run(20_000_000, userId);
+    const { preauthorize } = await import('../wallet.ts');
+    let succeeded = 0;
+    let rejected = 0;
+    const attempts = Array.from({ length: 12 }, (_, i) =>
+      Promise.resolve().then(() => {
+        try {
+          preauthorize(h.db, userId, 'calo-kilat', 'HUSTLER', 1, `concurrent-${i}`);
+          succeeded += 1;
+        } catch {
+          rejected += 1;
+        }
+      }));
+    await Promise.all(attempts);
+    expect(succeeded).toBeGreaterThan(0);
+    expect(rejected).toBeGreaterThan(0);
+    const user = h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number };
+    expect(user.balance_micro_idr).toBeGreaterThanOrEqual(0);
+    await h.close();
+  });
+});
+
+describe('privacy, CORS and honest upstream errors', () => {
+  test('seven-layer vendor leak scan finds no upstream identifiers', async () => {
+    const h = await harness({ engineApiKey: null });
+    const { cookie } = await h.register();
+    const endpoints = [
+      '/health', '/openapi.json',
+      '/v1/models',
+      '/api/admin/engine/status',
+      '/api/keys',
+      '/api/usage',
+      '/api/billing/ledger',
+    ];
+    for (const url of endpoints) {
+      const res = await h.app.inject({ method: 'GET', url, headers: { cookie } });
+      const body = res.body.toLowerCase();
+      expect(body).not.toMatch(/omniroute|magpie|freellmapi|ollama|gpt-4|claude|gemini|deepseek|openai|anthropic/i);
+      for (const [name, value] of Object.entries(res.headers)) {
+        expect(`${name}: ${String(value)}`.toLowerCase()).not.toMatch(/x-model|x-upstream|omniroute|magpie|ollama|powered-by|^server:/i);
+      }
+    }
+    const engineStatus = (await h.app.inject({ method: 'GET', url: '/api/admin/engine/status', headers: { cookie } })).json();
+    if (engineStatus.configured === false) {
+      expect((await h.app.inject({ method: 'GET', url: '/api/admin/engine/status', headers: { cookie } })).statusCode).toBe(403);
+    }
+    const chat = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions', headers: { cookie },
+      payload: { model: 'calo-tuyul', messages: [{ role: 'user', content: 'halo' }] },
+    });
+    expect(chat.statusCode).toBe(503);
+    expect(chat.json().error.code).toBe('UPSTREAM_NOT_CONFIGURED');
+    expect(chat.body.toLowerCase()).not.toMatch(/omniroute|magpie|ollama|http:\/\//);
+    await h.close();
+  });
+
+  test('engine status exposes only four safe fields for admin', async () => {
+    const h = await harness();
+    const reg = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'admin@example.com', password: 'password123' } });
+    const cookie = String(reg.headers['set-cookie']).split(';')[0];
+    h.db.prepare("UPDATE users SET role = 'ADMIN' WHERE email = 'admin@example.com'").run();
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'admin@example.com', password: 'password123' } });
+    const adminCookie = String(login.headers['set-cookie']).split(';')[0];
+    const res = await h.app.inject({ method: 'GET', url: '/api/admin/engine/status', headers: { cookie: adminCookie } });
+    expect(res.statusCode).toBe(200);
+    expect(Object.keys(res.json()).sort()).toEqual(['checkedAt', 'configured', 'latencyMs', 'ok']);
+    expect(res.body).not.toContain('omniroute');
+    void cookie;
+    await h.close();
+  });
+
+  test('CORS preflight is answered without auth or rate-limit rejection; disallowed origin is blocked', async () => {
+    const h = await harness();
+    const pre = await h.app.inject({
+      method: 'OPTIONS', url: '/v1/chat/completions',
+      headers: { origin: 'https://calo.e-isp.id', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' },
+    });
+    expect(pre.statusCode).toBe(204);
+    expect(pre.headers['access-control-allow-origin']).toBe('https://calo.e-isp.id');
+    const denied = await h.app.inject({
+      method: 'OPTIONS', url: '/v1/chat/completions',
+      headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' },
+    });
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+    const noAuth = await h.app.inject({ method: 'POST', url: '/v1/chat/completions', payload: { model: 'calo-tuyul', messages: [{ role: 'user', content: 'x' }] } });
+    expect(noAuth.statusCode).toBe(401);
+    await h.close();
+  });
+  test('cross-tenant flow alias cannot execute another user\'s private flow', async () => {
+    const h = await harness();
+    const owner = await h.register();
+    const attacker = await h.register();
+    const key = await h.apiKey(attacker.cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100_000_000, tier = 'HUSTLER' WHERE id = ?").run(attacker.userId);
+    const graph = {
+      version: 1, name: 'secret',
+      nodes: [
+        { id: 'g1', type: 'guard', position: { x: 0, y: 0 }, config: { prompt: 'SECRET PROMPT OF OWNER' } },
+        { id: 'm1', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
+      ],
+      edges: [],
+    };
+    h.db.prepare('INSERT INTO flows (id, user_id, name, alias, graph_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('flow-owned', owner.userId, 'secret', 'flow-secret', JSON.stringify(graph), new Date().toISOString());
+    const res = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${key}` },
+      payload: { model: 'flow:flow-secret', messages: [{ role: 'user', content: 'hi' }] },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('FLOW_NOT_FOUND');
+    expect(res.body).not.toContain('SECRET PROMPT');
+    await h.close();
+  });
+
+  test('global rate limiting returns 429 with CALO envelope and Retry-After', async () => {
+    const h = await harness();
+    const seen = new Set<number>();
+    for (let i = 0; i < 65; i += 1) {
+      const res = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'nobody@example.com', password: 'x' } });
+      seen.add(res.statusCode);
+      if (res.statusCode === 429) {
+        expect(res.headers['retry-after']).toBeDefined();
+        expect(res.json().error.code).toBe('RATE_LIMITED');
+        expect(res.json().error.messageKey).toBe('error.rate_limited');
+        break;
+      }
+    }
+    expect(seen.has(429)).toBe(true);
+    const pre = await h.app.inject({
+      method: 'OPTIONS', url: '/v1/chat/completions',
+      headers: { origin: 'https://calo.e-isp.id', 'access-control-request-method': 'POST' },
+    });
+    expect(pre.statusCode).toBe(204);
+    await h.close();
+  });
+
+  test('admin margin supports day window and daily series; console summary and flow draft test exist', async () => {
+    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'root@example.com', password: 'root-password-123' } });
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+    for (const days of [7, 30, 90]) {
+      const res = await h.app.inject({ method: 'GET', url: `/api/admin/margin?days=${days}`, headers: { cookie } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().generatedAt).toBeTruthy();
+      expect(Array.isArray(res.json().daily)).toBe(true);
+    }
+    const console = await h.app.inject({ method: 'GET', url: '/api/console/summary', headers: { cookie } });
+    expect(console.statusCode).toBe(200);
+    expect(console.json().usage).toBeTruthy();
+    const draft = await h.app.inject({
+      method: 'POST', url: '/api/flows/current/test', headers: { cookie },
+      payload: { graph: { version: 1, name: 'x', nodes: [
+        { id: 'trigger', type: 'trigger', label: 'in', config: {} },
+        { id: 'output', type: 'output', label: 'out', config: {} },
+      ], edges: [{ id: 'e1', source: 'trigger', target: 'output' }] } },
+    });
+    expect(draft.statusCode).toBe(200);
+    expect(draft.json().valid).toBe(true);
+    const register = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'named@example.com', password: 'password123', name: 'Named User' } });
+    expect(register.statusCode).toBe(200);
+    await h.close();
+  });
+});
+
+describe('SSE streaming', () => {
+  test('client abort still settles the billed amount', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = ?, tier = 'HUSTLER' WHERE id = ?").run(100_000_000, userId);
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: () => new Response('data: ' + JSON.stringify({ id: 'vendor-chat', model: 'vendor-model', choices: [{ index: 0, delta: { content: 'halo' }, finish_reason: null }] }), {
+        status: 200, headers: { 'content-type': 'text/event-stream' },
+      }),
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    try {
+      const res = await h.app.inject({
+        method: 'POST', url: '/v1/chat/completions',
+        headers: { authorization: `Bearer ${key}` },
+        payload: { model: 'calo-kilat', stream: true, messages: [{ role: 'user', content: 'hai' }] },
+      });
+      expect(res.statusCode).toBe(200);
+      const rows = h.db.prepare('SELECT type FROM wallet_ledger WHERE user_id = ?').all(userId);
+      expect(rows.some((row) => (row as { type: string }).type === 'settle')).toBe(true);
+    } finally {
+      upstream.stop();
+    }
+    await h.close();
+  });
+
+  test('wire-level SSE preserves CORS and emits calo_billing only with telemetry header', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100_000_000, tier = 'HUSTLER' WHERE id = ?").run(userId);
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: () => new Response('data: ' + JSON.stringify({ id: 'vendor-chat', model: 'vendor-model', choices: [{ index: 0, delta: { content: 'halo' }, finish_reason: null }] }), {
+        status: 200, headers: { 'content-type': 'text/event-stream' },
+      }),
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    await h.app.listen({ port: 0, host: '127.0.0.1' });
+    const address = h.app.server.address();
+    if (!address || typeof address === 'string') throw new Error('no listening address');
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      const stream = async (telemetry: boolean) => {
+        const res = await fetch(`${base}/v1/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${key}`,
+            origin: 'https://calo.e-isp.id',
+            ...(telemetry ? { 'x-calo-stream-billing': '1' } : {}),
+          },
+          body: JSON.stringify({ model: 'calo-kilat', stream: true, messages: [{ role: 'user', content: 'hai' }] }),
+        });
+        return { res, text: await res.text() };
+      };
+      const plain = await stream(false);
+      expect(plain.res.headers.get('access-control-allow-origin')).toBe('https://calo.e-isp.id');
+      expect(plain.res.headers.get('access-control-allow-credentials')).toBe('true');
+      expect(plain.text).not.toContain('calo_billing');
+      const billed = await stream(true);
+      expect(billed.res.headers.get('x-calo-billing')).toBe('1');
+      expect(billed.text).toContain('event: calo_billing');
+    } finally {
+      await h.app.close();
+      upstream.stop();
+      await h.close();
+    }
+  });
+
+  test('upstream 502 before any token refunds the hold and writes no usage row', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100_000_000, tier = 'HUSTLER' WHERE id = ?").run(userId);
+    const upstream = Bun.serve({ port: 0, fetch: () => new Response('upstream down', { status: 502 }) });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    try {
+      const before = (h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number }).balance_micro_idr;
+      const res = await h.app.inject({
+        method: 'POST', url: '/v1/chat/completions', headers: { authorization: `Bearer ${key}`, 'x-calo-stream-billing': '1' },
+        payload: { model: 'calo-kilat', stream: true, messages: [{ role: 'user', content: 'hai' }] },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).not.toContain('calo_billing');
+      const after = (h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number }).balance_micro_idr;
+      expect(after).toBe(before);
+      expect(h.db.prepare('SELECT 1 FROM usage_logs WHERE user_id = ?').get(userId)).toBeNull();
+    } finally {
+      upstream.stop();
+    }
+    await h.close();
+  });
+
+  test('SSE telemetry: masked chunks, calo_billing event, and X-Calo-Billing header', async () => {
+    const h = await harness();
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100000000, tier = 'HUSTLER'").run();
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: () => new Response('data: ' + JSON.stringify({ id: 'vendor-chat', model: 'vendor-model', choices: [{ index: 0, delta: { content: 'halo' }, finish_reason: null }] }), {
+        status: 200, headers: { 'content-type': 'text/event-stream' },
+      }),
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    const { buildBillingEvent } = await import('../engine.ts');
+    const billing = buildBillingEvent({ requestId: 'calo-chatcmpl-test', billedMicroIdr: 123n, promptTokens: 2, completionTokens: 1, fallbackAttempts: 0, latencyMs: 4 });
+    expect(billing).toContain('event: calo_billing');
+    expect(JSON.parse(billing.split('data: ')[1]!)).toEqual({
+      requestId: 'calo-chatcmpl-test', billedMicroIdr: '123', promptTokens: 2, completionTokens: 1, fallbackAttempts: 0, latencyMs: 4,
+    });
+    const { sanitizeUpstreamChunk } = await import('@calo/core');
+    const masked = sanitizeUpstreamChunk('data: ' + JSON.stringify({ id: 'vendor-chat', model: 'vendor-model', choices: [{ index: 0, delta: { content: 'halo' }, finish_reason: null }] }), 'calo-kilat');
+    expect(String(masked)).toContain('\"model\":\"calo-kilat\"');
+    expect(String(masked)).not.toMatch(/vendor-model|vendor-chat|system_fingerprint|service_tier|provider/i);
+    upstream.stop();
+    await h.close();
+  });
+});

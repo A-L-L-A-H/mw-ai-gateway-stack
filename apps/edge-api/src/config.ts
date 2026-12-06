@@ -1,0 +1,51 @@
+import { randomBytes } from 'node:crypto';
+
+export interface AppConfig {
+  readonly isProduction: boolean;
+  readonly isTest: boolean;
+  readonly port: number;
+  readonly host: string;
+  readonly dbPath: string;
+  readonly redisUrl: string | null;
+  readonly corsOrigins: readonly string[];
+  readonly jwtSecret: string;
+  readonly webhookSecret: string | null;
+  readonly bootstrapSecret: string | null;
+  readonly adminEmail: string | null;
+  readonly adminPassword: string | null;
+  readonly devSandbox: boolean;
+  readonly engineBaseUrl: string;
+  readonly engineApiKey: string | null;
+  readonly engineEncryptionKey: string | null;
+  readonly engineTimeoutMs: number;
+  readonly engineMaxRetries: number;
+}
+
+export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
+  const mode = envSource.NODE_ENV ?? 'development';
+  const isProduction = mode === 'production';
+  const isTest = mode === 'test';
+  const secret = envSource.JWT_SECRET ?? (isProduction ? null : randomBytes(32).toString('base64url'));
+  if (isProduction && !secret) throw new Error('JWT_SECRET is required in production');
+
+  return {
+    isProduction,
+    isTest,
+    port: Number(envSource.PORT ?? 4000),
+    host: envSource.HOST ?? '0.0.0.0',
+    dbPath: envSource.DB_PATH ?? './calo-edge.db',
+    redisUrl: envSource.REDIS_URL ?? null,
+    corsOrigins: (envSource.CORS_ORIGINS ?? 'https://calo.e-isp.id').split(',').map((s) => s.trim()).filter(Boolean),
+    jwtSecret: secret as string,
+    webhookSecret: envSource.PAYMENT_WEBHOOK_SECRET ?? null,
+    bootstrapSecret: envSource.BOOTSTRAP_HMAC_SECRET ?? null,
+    adminEmail: envSource.CALO_ADMIN_EMAIL ?? null,
+    adminPassword: envSource.CALO_ADMIN_PASSWORD ?? null,
+    devSandbox: envSource.DEV_SANDBOX_ENABLED === 'true',
+    engineBaseUrl: envSource.OMNIROUTE_URL ?? 'http://omniroute:20128',
+    engineApiKey: envSource.OMNIROUTE_API_KEY ?? null,
+    engineEncryptionKey: envSource.ENCRYPTION_KEY ?? envSource.CALO_ENCRYPTION_KEY ?? envSource.ENGINE_CONFIG_ENCRYPTION_KEY ?? null,
+    engineTimeoutMs: Number(envSource.ENGINE_TIMEOUT_MS ?? 10_000),
+    engineMaxRetries: Number(envSource.ENGINE_MAX_RETRIES ?? 2),
+  };
+}

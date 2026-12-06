@@ -1,0 +1,23 @@
+{
+  "name": "@calo/edge-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@calo/core": "workspace:*",
+    "fastify": "^5.12.8",
+    "@fastify/type-provider-typebox": "^6.3.0",
+    "typebox": "^1.4.8",
+    "ajv-formats": "^3.0.1",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "ioredis": "^6.1.1",
+    "jose": "^6.3.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
