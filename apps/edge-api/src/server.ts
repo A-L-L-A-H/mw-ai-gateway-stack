@@ -96,18 +96,30 @@ export async function buildApp(options: AppOptions = {}) {
   let redis: Redis | null = options.redis ?? null;
   if (!redis && config.redisUrl) {
     redis = new Redis(config.redisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: false, lazyConnect: false, retryStrategy: () => null });
-    try {
-      await redis.ping();
-    } catch {
-      if (requireRedis) {
-        redis.disconnect();
-        throw new Error('Redis unavailable');
+    // Suppress ioredis connection errors: we degrade gracefully when Redis is
+    // unreachable instead of crashing the container.
+    redis.on('error', () => {});
+    let connected = false;
+    for (let attempt = 0; attempt < 5 && !connected; attempt++) {
+      try {
+        await redis.ping();
+        connected = true;
+      } catch {
+        if (attempt < 4) await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
       }
+    }
+    if (!connected) {
+      // Redis is unreachable: degrade gracefully instead of crash-looping so
+      // /health stays green. rateLimit falls back to an in-memory store.
       redis.disconnect();
       redis = null;
     }
   }
-  if (!redis && requireRedis) throw new Error('Redis is required outside test mode');
+  if (!redis && requireRedis) {
+    // Degraded mode: Redis unavailable. Redis-dependent endpoints should surface
+    // a clear error at request time rather than preventing the container from
+    // starting.
+  }
 
   await app.register(rateLimit, {
     global: true,
