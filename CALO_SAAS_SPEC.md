@@ -16,7 +16,7 @@ Kami memetakan gateway AI ternama di dunia dan mengidentifikasi celah yang tidak
 
 ### 1.2 Solusi CALO: "Street Simplicity on Top, Military Speed Underneath"
 CALO membalik paradigma:
-- **Di Depan (`https://calo.e-isp.id` — Web Portal, Studio & Admin Hub):** Sederhana, grunge, lucu, dwibahasa (ID/EN), top-up mulai **Rp 10.000 via QRIS** (atau GoPay/DANA/OVO/ShopeePay/VA/USDT), lengkap dengan **Visual Flow Canvas** drag-and-drop yang mudah dipahami siapa saja.
+- **Di Depan (`https://calo.e-isp.id` — Web Portal, Studio & Admin Hub):** Sederhana, grunge, lucu, dwibahasa (ID/EN), top-up mulai **Rp 10.000 via QRIS** (atau GoPay/DANA/OVO/ShopeePay/VA), lengkap dengan **Visual Flow Canvas** drag-and-drop yang mudah dipahami siapa saja.
 - **Di Tengah (Katalog Model Native CALO):** Pengguna **tidak pernah melihat nama/slug model vendor eksternal**. Mereka hanya memilih armada **CALO Native Fleet** berdasarkan karakter kerja, kecepatan, dan biaya.
 - **Di Belakang (`https://calo-api.e-isp.id/v1` → OmniRoute Cluster):** High-Performance **Fastify v5 + TypeBox OpenAPI Edge Facade** (Bun runtime, overhead <10ms) di depan **OmniRoute (`:20128`)** + **Redis (`:6379`)** + pool upstream internal terisolasi (`magpie:3430`, `freellmapi:3001`, `ollama:11434`). Total routing overhead **< 15ms**.
 
@@ -135,10 +135,12 @@ Pengguna awam maupun developer menyusun alur permintaan AI lewat **CALO Flow Stu
 ### 4.2 Struktur Tier & Paket CALO
 | Paket | Biaya Bulanan | Kuota / Saldo Termasuk | Kapabilitas & Batas | Metode Bayar |
 |---|---|---|---|---|
-| **PENGANGGURAN** *(Free)* | **Rp 0** | 100.000 token/hari `calo-tuyul` + 10 req/hari `calo-nembak` | 1 API Key, 60 RPM, 1 Visual Flow, OpenAI SDK | Tanpa kartu |
-| **HUSTLER** *(Pay-As-You-Go)* | **Rp 0** *(Top-up QRIS min Rp 10.000 / VA min Rp 50.000)* | Saldo Rupiah non-expiring sesuai nominal bersih | Semua 8 model, 300 RPM, 3 API Key, 5 Visual Flow | QRIS, GoPay, DANA, OVO, ShopeePay, VA, USDT |
-| **SULTAN** *(Pro Monthly)* | **Rp 99.000 / bln** | Saldo komputasi **Rp 75.000** + Unlimited fair-use `calo-tuyul` | 1.000 RPM, 10 API Key, Flow Unlimited, Priority Queue | QRIS, E-Wallet, VA, Kartu |
-| **SINDIKAT** *(Agensi / B2B)* | **Rp 499.000 / bln** | Saldo komputasi **Rp 400.000** + Dedicated lane | 3.000 RPM, White-label rule, Multi-seat Admin, SLA 99.99% | Invoice PT, VA, Transfer |
+| **PENGANGGURAN** *(Free)* | **Rp 0** | 100.000 token/hari `calo-tuyul` + 10.000 token/hari `calo-nembak` | 1 API Key, 60 RPM, 1 Visual Flow, OpenAI SDK | Tanpa kartu |
+| **HUSTLER** *(Pay-As-You-Go)* | **Rp 0** *(Top-up QRIS min Rp 10.000 / VA min Rp 50.000)* | Saldo Rupiah non-expiring sesuai nominal bersih | Semua 8 model, 300 RPM, 3 API Key, 5 Visual Flow | QRIS, GoPay, DANA, OVO, ShopeePay, VA |
+| **SULTAN** *(Pro Monthly — roadmap)* | **Rp 99.000 / bln** *(belum ditagihkan)* | Saldo komputasi **Rp 75.000** + Unlimited fair-use `calo-tuyul` | 1.000 RPM, 10 API Key, Flow Unlimited, Priority Queue *(roadmap)* | QRIS, E-Wallet, VA |
+| **SINDIKAT** *(Agensi / B2B — roadmap)* | **Rp 499.000 / bln** *(belum ditagihkan)* | Saldo komputasi **Rp 400.000** + Dedicated lane | 3.000 RPM, White-label rule, Multi-seat Admin, SLA 99.99% *(roadmap)* | VA, Transfer manual |
+
+> **Status implementasi (v0.2.0):** PENGANGGURAN dan HUSTLER sudah aktif di kode — kuota harian PENGANGGURAN ditegakkan di `preauthorize()`, batas RPM/kunci/alur ada di `TIER_CONFIG`. SULTAN dan SINDIKAT masih **roadmap**: belum ada penagihan langganan bulanan, priority queue, multi-seat, white-label, SLA, maupun pembayaran kartu/USDT/crypto. Metode bayar yang benar-benar diimplementasikan hanya enam: QRIS, DANA, OVO, GoPay, ShopeePay, VA. Konfirmasi pembayaran masih manual oleh operator karena payment gateway belum tersambung.
 
 ### 4.3 Kalkulasi Biaya Payment Gateway Indonesia (BI / Midtrans MDR Benchmark)
 Data biaya transaksi (Merchant Discount Rate) pasar Indonesia menjadi dasar kebijakan minimum top-up CALO agar margin tidak tergerus biaya admin:

@@ -60,7 +60,7 @@ CALO memperkenalkan armada model eksklusif kami sendiri. Pengguna memilih berdas
 1. **Satu Kunci, Semua Jalur (`One Key, Every Route`)** — Satu API key `calo_live_sk_...` kompatibel langsung dengan OpenAI SDK, LangChain, Cursor, Vercel AI SDK, dan skrip bot WhatsApp.
 2. **Visual Flow Canvas (`Drag, Wire, Survive`)** — Susun jalur prioritas dan fallback secara visual: misal `calo-preman` → timeout > 3s → `calo-nembak` → `calo-santai`.
 3. **Gratis Untuk Mulai (`PENGANGGURAN` Tier)** — Mulai Rp 0 dengan kuota harian `calo-tuyul` + jatah coba `calo-nembak`. Tanpa kartu kredit.
-4. **Top-Up Rasa Lokal (`QRIS & E-Wallet`)** — Isi saldo mulai Rp 10.000 lewat QRIS, GoPay, DANA, OVO, ShopeePay, atau VA (Rp 50.000+), plus kartu/crypto global.
+4. **Top-Up Rasa Lokal (`QRIS & E-Wallet`)** — Isi saldo mulai Rp 10.000 lewat QRIS, GoPay, DANA, OVO, ShopeePay, atau VA (Rp 50.000+). Konfirmasi pembayaran masih manual oleh operator — gateway otomatis menyusul.
 5. **Dwibahasa ID / EN (`Bilingual Native`)** — Ganti bahasa antarmuka satu klik di header tanpa terjemahan kaku.
 
 ---
