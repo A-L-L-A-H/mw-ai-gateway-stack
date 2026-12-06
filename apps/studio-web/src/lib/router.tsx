@@ -6,11 +6,12 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 
 function currentPath(): string {
   const hash = window.location.hash.replace(/^#/, '');
-  return hash.startsWith('/') ? hash : '/';
+  const path = hash.split('?')[0] ?? '';
+  return path.startsWith('/') ? path : '/';
 }
 
 export function navigate(to: string): void {
-  if (currentPath() === to) return;
+  if (window.location.hash.replace(/^#/, '') === to) return;
   window.location.hash = to;
 }
 
