@@ -1,11 +1,15 @@
 {
   "name": "calo-monorepo",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "test": "bun test",
-    "typecheck": "bunx tsc -p packages/calo-core/tsconfig.json --noEmit",
+    "test": "bun test packages/calo-core apps/edge-api && bun run --cwd apps/studio-web test",
+    "typecheck": "bun run typecheck:core && bun run typecheck:edge-api && bun run typecheck:studio-web",
+    "typecheck:core": "bunx tsc -p packages/calo-core/tsconfig.json --noEmit",
+    "typecheck:edge-api": "bunx tsc -p apps/edge-api/tsconfig.json --noEmit",
+    "typecheck:studio-web": "bunx tsc -p apps/studio-web/tsconfig.json --noEmit",
     "build": "bun run typecheck && bun run test"
   },
   "devDependencies": {
