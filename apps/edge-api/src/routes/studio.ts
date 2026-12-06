@@ -3,6 +3,7 @@ import { ApiKeyCreateSchema, FlowCreateSchema, validateFlowGraph } from '@calo/c
 import type { AppConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { newId, nowIso } from '../db.ts';
+import { parsePagination } from '../pagination.ts';
 import { fail, newApiKey, requireUser } from '../security.ts';
 
 export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppConfig): void {
@@ -112,8 +113,9 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
 
   app.get('/api/usage', async (request) => {
     const claims = await requireUser(request, db, config);
+    const { limit, offset } = parsePagination(request.query);
     const rows = db.prepare(`SELECT request_id, model_id, route_alias, prompt_tokens, completion_tokens, billed_micro_idr, fallback_attempts, latency_ms, created_at
-      FROM usage_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000`).all(claims.sub);
-    return { items: rows };
+      FROM usage_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(claims.sub, limit, offset);
+    return { items: rows, limit, offset };
   });
 }

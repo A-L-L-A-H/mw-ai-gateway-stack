@@ -5,6 +5,8 @@ import { TopupRequestSchema, calculateTopupBreakdown, idrToMicro } from '@calo/c
 import type { AppConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { newId, nowIso } from '../db.ts';
+import { parsePagination } from '../pagination.ts';
+import { assertSafeMicro } from '../wallet.ts';
 import { HttpError, envelope, fail, requireUser, sha256 } from '../security.ts';
 import { creditWallet } from '../wallet.ts';
 
@@ -19,6 +21,7 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
       fail(400, 'BILLING_INVALID_AMOUNT', 'Invalid top-up amount or method');
     }
     const id = newId();
+    assertSafeMicro(idrToMicro(breakdown.netCreditedIdr));
     db.prepare(`INSERT INTO topup_events (id, user_id, provider, invoice_id, amount_idr, net_credited_micro_idr, status, created_at)
       VALUES (?, ?, 'internal', ?, ?, ?, 'PENDING', ?)`)
       .run(id, claims.sub, `inv_${id}`, breakdown.amountIdr, Number(idrToMicro(breakdown.netCreditedIdr)), nowIso());
@@ -44,9 +47,10 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
     const claims = await requireUser(request, db, config);
     const user = db.prepare('SELECT balance_micro_idr, promo_credit_micro_idr, overdraft_flagged FROM users WHERE id = ?')
       .get(claims.sub) as { balance_micro_idr: number; promo_credit_micro_idr: number; overdraft_flagged: number };
-    const entries = db.prepare(`SELECT type, amount_micro_idr, balance_after_micro_idr, created_at FROM wallet_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT 1000`)
-      .all(claims.sub);
-    return { ...user, entries };
+    const { limit, offset } = parsePagination(request.query);
+    const entries = db.prepare(`SELECT type, amount_micro_idr, balance_after_micro_idr, created_at FROM wallet_ledger WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .all(claims.sub, limit, offset);
+    return { ...user, entries, limit, offset };
   });
 
   // Encapsulated plugin keeps the raw-Buffer parser scoped to webhook routes.
