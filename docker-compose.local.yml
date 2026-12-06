@@ -1,0 +1,8 @@
+# Local-only ports. Bound to loopback; production Coolify uses docker-compose.yml alone.
+services:
+  calo-edge-api:
+    ports:
+      - '127.0.0.1:4000:4000'
+  calo-studio-web:
+    ports:
+      - '127.0.0.1:8080:80'
