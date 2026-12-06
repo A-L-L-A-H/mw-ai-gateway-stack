@@ -16,8 +16,8 @@ services:
     image: diegosouzapw/omniroute:latest
     restart: unless-stopped
     stop_grace_period: 40s
-    ports:
-      - '20128:20128'
+    expose:
+      - '20128'
     environment:
       PORT: 20128
       DATA_DIR: /app/data
