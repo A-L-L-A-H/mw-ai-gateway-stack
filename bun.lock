@@ -4,13 +4,14 @@
   "workspaces": {
     "": {
       "name": "calo-monorepo",
+      "version": "0.2.0",
       "devDependencies": {
         "typescript": "^7.0.2",
       },
     },
     "apps/edge-api": {
       "name": "@calo/edge-api",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@calo/core": "workspace:*",
         "@fastify/cors": "^11.4.3",
@@ -31,7 +32,7 @@
     },
     "apps/studio-web": {
       "name": "@calo/studio-web",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@calo/core": "workspace:*",
         "@fontsource/jetbrains-mono": "^5.3.1",
@@ -58,7 +59,7 @@
     },
     "packages/calo-core": {
       "name": "@calo/core",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "typebox": "^1.4.8",
       },
