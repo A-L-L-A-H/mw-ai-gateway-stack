@@ -71,17 +71,24 @@ export function FlowStudio(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [versions, setVersions] = useState<{ id: number; name: string; created_at: string }[]>([]);
   const flowIdRef = useRef<string | null>(null);
 
   const graph = useMemo(() => toGraph(nodes, edges, name), [nodes, edges, name]);
   const validation = useMemo(() => validateFlowGraph(graph), [graph]);
   const selected = nodes.find((node) => node.id === selectedId) ?? null;
 
+  const loadVersions = useCallback(() => {
+    if (!flowIdRef.current) { setVersions([]); return; }
+    void apiFetch<{ id: number; name: string; created_at: string }[]>(`/flows/${encodeURIComponent(flowIdRef.current)}/versions`)
+      .then(setVersions).catch(() => setVersions([]));
+  }, []);
+
   const load = useCallback((preset: FlowPreset) => {
     const view = toCanvas(preset.graph);
     setNodes(view.nodes); setEdges(view.edges); setName(preset.nameEn); setSelectedId(null);
     flowIdRef.current = null;
-    setStatus(''); setError('');
+    setStatus(''); setError(''); setVersions([]);
   }, [setNodes, setEdges]);
 
   /** ?flow=<id> from the hash opens that saved flow instead of the default preset. */
@@ -96,6 +103,8 @@ export function FlowStudio(): React.JSX.Element {
         const view = toCanvas(JSON.parse(found.graph_json) as FlowGraph);
         setNodes(view.nodes); setEdges(view.edges); setName(found.name); setSelectedId(null);
         flowIdRef.current = found.id;
+        void apiFetch<{ id: number; name: string; created_at: string }[]>(`/flows/${encodeURIComponent(found.id)}/versions`)
+          .then(setVersions).catch(() => setVersions([]));
       })
       .catch(() => { /* stay on the default preset */ });
   }, [setNodes, setEdges]);
@@ -121,8 +130,26 @@ export function FlowStudio(): React.JSX.Element {
         flowIdRef.current = created.id;
       }
       setStatus(t('flows.saved'));
+      loadVersions();
       return flowIdRef.current;
     } catch (cause) { setError(describeError(cause, (key, params) => t(key, params))); return null; }
+  };
+
+  const rollback = async (versionId: number) => {
+    const flowId = flowIdRef.current;
+    if (!flowId) return;
+    setError('');
+    try {
+      await apiFetch(`/flows/${encodeURIComponent(flowId)}/versions/${versionId}/rollback`, { method: 'POST' });
+      const rows = await apiFetch<FlowSummaryRow[]>('/flows');
+      const found = rows.find((row) => row.id === flowId);
+      if (found) {
+        const view = toCanvas(JSON.parse(found.graph_json) as FlowGraph);
+        setNodes(view.nodes); setEdges(view.edges); setName(found.name); setSelectedId(null);
+      }
+      setStatus(t('flows.rolledBack'));
+      loadVersions();
+    } catch (cause) { setError(describeError(cause, (key, params) => t(key, params))); }
   };
 
   const test = async () => {
@@ -130,8 +157,13 @@ export function FlowStudio(): React.JSX.Element {
     const flowId = flowIdRef.current ?? await save();
     if (!flowId) return;
     try {
-      await apiFetch(`/flows/${encodeURIComponent(flowId)}/test`, { method: 'POST' });
-      setStatus(t('studio.testOk'));
+      const res = await apiFetch<{ valid: boolean; output?: string; skipped?: string }>(`/flows/${encodeURIComponent(flowId)}/test`, {
+        method: 'POST', body: JSON.stringify({ prompt: 'Hello from Flow Studio test run.' }),
+      });
+      if (!res.valid) setError(t('studio.testFail'));
+      else if (res.skipped) setStatus(`${t('studio.testOk')} (skipped: ${res.skipped})`);
+      else if (res.output) setStatus(`${t('studio.testOk')} — ${res.output}`);
+      else setStatus(t('studio.testOk'));
     } catch (cause) { setError(describeError(cause, (key, params) => t(key, params))); }
   };
 
@@ -156,6 +188,19 @@ export function FlowStudio(): React.JSX.Element {
       </div>
       <p className="ok-text" role="status">{status}</p>
       <p role="alert" className="error-text">{error}</p>
+      {versions.length > 0 && (
+        <section className="panel stack" aria-labelledby="versions-title">
+          <h2 id="versions-title" style={{ fontSize: '1rem' }}>{t('flows.versions')}</h2>
+          <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {versions.slice(0, 5).map((v) => (
+              <li key={v.id} className="row" style={{ justifyContent: 'space-between' }}>
+                <span className="mono" style={{ fontSize: '.78rem' }}>{v.created_at} — {v.name}</span>
+                <button type="button" className="btn" onClick={() => void rollback(v.id)}>{t('flows.rollback')}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1fr) 280px' }}>
         <section aria-label={t('studio.toolbar')} style={{ minHeight: 480, border: '1px solid var(--color-line)', borderRadius: 2 }}>

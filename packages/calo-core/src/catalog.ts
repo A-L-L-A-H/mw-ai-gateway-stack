@@ -179,13 +179,15 @@ export interface TierConfig {
   readonly maxFlows: number;
   /** Maximum tokens per single completion request for this tier. */
   readonly tierMaxTokens: number;
+  /** Monthly subscription credit in micro-IDR (promo credit added each billing cycle). */
+  readonly monthlyCreditMicroIdr: number;
 }
 
 export const TIER_CONFIG: Record<TierId, TierConfig> = {
-  PENGANGGURAN: { id: 'PENGANGGURAN', rpm: 60, maxKeys: 1, maxFlows: 1, tierMaxTokens: 8_192 },
-  HUSTLER: { id: 'HUSTLER', rpm: 300, maxKeys: 3, maxFlows: 5, tierMaxTokens: 32_000 },
-  SULTAN: { id: 'SULTAN', rpm: 1_000, maxKeys: 10, maxFlows: Number.POSITIVE_INFINITY, tierMaxTokens: 128_000 },
-  SINDIKAT: { id: 'SINDIKAT', rpm: 3_000, maxKeys: 50, maxFlows: Number.POSITIVE_INFINITY, tierMaxTokens: 200_000 },
+  PENGANGGURAN: { id: 'PENGANGGURAN', rpm: 60, maxKeys: 1, maxFlows: 1, tierMaxTokens: 8_192, monthlyCreditMicroIdr: 0 },
+  HUSTLER: { id: 'HUSTLER', rpm: 300, maxKeys: 3, maxFlows: 5, tierMaxTokens: 32_000, monthlyCreditMicroIdr: 0 },
+  SULTAN: { id: 'SULTAN', rpm: 1_000, maxKeys: 10, maxFlows: Number.POSITIVE_INFINITY, tierMaxTokens: 128_000, monthlyCreditMicroIdr: 400_000_000_000 }, // Rp 400.000
+  SINDIKAT: { id: 'SINDIKAT', rpm: 3_000, maxKeys: 50, maxFlows: Number.POSITIVE_INFINITY, tierMaxTokens: 200_000, monthlyCreditMicroIdr: 2_000_000_000_000 }, // Rp 2.000.000
 };
 
 export function isModelId(value: unknown): value is ModelId {

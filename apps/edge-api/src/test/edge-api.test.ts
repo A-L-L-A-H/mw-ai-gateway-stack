@@ -24,6 +24,11 @@ const BASE: AppConfig = {
   engineEncryptionKey: null,
   engineTimeoutMs: 1000,
   engineMaxRetries: 0,
+  midtransClientKey: null,
+  midtransServerKey: null,
+  midtransIsProduction: false,
+  publicBaseUrl: 'http://localhost:4000',
+  engineHealthWebhookUrl: null,
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {
@@ -133,6 +138,34 @@ describe('authentication and crypto', () => {
     expect(row.key_hash).not.toContain(raw);
     const list = await h.app.inject({ method: 'GET', url: '/api/keys', headers: { cookie } });
     expect(JSON.stringify(list.body)).not.toContain(raw);
+    await h.close();
+  });
+
+  test('propagates an incoming x-request-id onto the response', async () => {
+    const h = await harness();
+    const res = await h.app.inject({ method: 'GET', url: '/health', headers: { 'x-request-id': 'req-abc-123' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['x-request-id']).toBe('req-abc-123');
+    // No incoming id -> a generated one is returned.
+    const gen = await h.app.inject({ method: 'GET', url: '/health' });
+    expect(typeof gen.headers['x-request-id']).toBe('string');
+    await h.close();
+  });
+
+  test('billing-scoped API key cannot call chat completions', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const billingKey = await h.app.inject({ method: 'POST', url: '/api/keys', headers: { cookie }, payload: { label: 'bill', scope: 'billing' } });
+    expect(billingKey.statusCode).toBe(200);
+    expect(billingKey.json().scope).toBe('billing');
+    const raw = billingKey.json().key as string;
+    const call = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${raw}` },
+      payload: { model: 'calo-tuyul', messages: [{ role: 'user', content: 'hi' }] },
+    });
+    expect(call.statusCode).toBe(403);
+    expect(call.json().error.code).toBe('AUTH_FORBIDDEN');
     await h.close();
   });
 
@@ -415,8 +448,8 @@ describe('privacy, CORS and honest upstream errors', () => {
     const graph = {
       version: 1, name: 'secret',
       nodes: [
-        { id: 'g1', type: 'guard', position: { x: 0, y: 0 }, config: { prompt: 'SECRET PROMPT OF OWNER' } },
-        { id: 'm1', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
+        { id: 'g1', type: 'guard', config: { prompt: 'SECRET PROMPT OF OWNER' } },
+        { id: 'm1', type: 'model', config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
       ],
       edges: [],
     };
@@ -470,8 +503,8 @@ describe('privacy, CORS and honest upstream errors', () => {
     const graph = {
       version: 1, name: 'disabled',
       nodes: [
-        { id: 'm1', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
-        { id: 'm2', type: 'model', position: { x: 0, y: 0 }, config: { modelId: 'calo-santai', timeoutMs: 9000 } },
+        { id: 'm1', type: 'model', config: { modelId: 'calo-kilat', timeoutMs: 9000 } },
+        { id: 'm2', type: 'model', config: { modelId: 'calo-santai', timeoutMs: 9000 } },
       ],
       edges: [],
     };
@@ -566,6 +599,84 @@ describe('privacy, CORS and honest upstream errors', () => {
     expect(draft.json().valid).toBe(true);
     const register = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'named@example.com', password: 'password123', name: 'Named User' } });
     expect(register.statusCode).toBe(200);
+    await h.close();
+  });
+
+  test('admin cron monthly-credit grants promo to SULTAN and SINDIKAT users', async () => {
+    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'root@example.com', password: 'root-password-123' } });
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+
+    const sultan = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'sultan@example.com', password: 'password123' } });
+    const sultanId = sultan.json().user.id as string;
+    h.db.prepare("UPDATE users SET tier = 'SULTAN' WHERE id = ?").run(sultanId);
+
+    const sindikat = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'sindikat@example.com', password: 'password123' } });
+    const sindikatId = sindikat.json().user.id as string;
+    h.db.prepare("UPDATE users SET tier = 'SINDIKAT' WHERE id = ?").run(sindikatId);
+
+    const normal = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'normal@example.com', password: 'password123' } });
+    const normalId = normal.json().user.id as string;
+
+    const beforeSultan = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sultanId) as { promo_credit_micro_idr: number };
+    const beforeSindikat = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sindikatId) as { promo_credit_micro_idr: number };
+    const beforeNormal = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(normalId) as { promo_credit_micro_idr: number };
+    // Admin is SINDIKAT tier by ensureAdminFromEnv
+    const adminId = h.db.prepare("SELECT id FROM users WHERE email = 'root@example.com'").get() as { id: string } | undefined;
+    const beforeAdmin = adminId ? h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(adminId.id) as { promo_credit_micro_idr: number } : { promo_credit_micro_idr: 0 };
+
+    const cron = await h.app.inject({ method: 'POST', url: '/api/admin/cron/monthly-credit', headers: { cookie } });
+    expect(cron.statusCode).toBe(200);
+    // Admin (SINDIKAT) + sultan + sindikat = 3 users
+    expect(cron.json().granted).toBe(3);
+
+    const afterSultan = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sultanId) as { promo_credit_micro_idr: number };
+    const afterSindikat = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sindikatId) as { promo_credit_micro_idr: number };
+    const afterNormal = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(normalId) as { promo_credit_micro_idr: number };
+    const afterAdmin = adminId ? h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(adminId.id) as { promo_credit_micro_idr: number } : { promo_credit_micro_idr: 0 };
+
+    expect(afterSultan.promo_credit_micro_idr - beforeSultan.promo_credit_micro_idr).toBe(400_000_000_000); // Rp 400.000
+    expect(afterSindikat.promo_credit_micro_idr - beforeSindikat.promo_credit_micro_idr).toBe(2_000_000_000_000); // Rp 2.000.000
+    expect(afterAdmin.promo_credit_micro_idr - beforeAdmin.promo_credit_micro_idr).toBe(2_000_000_000_000); // Rp 2.000.000 (SINDIKAT tier)
+    expect(afterNormal.promo_credit_micro_idr - beforeNormal.promo_credit_micro_idr).toBe(0);
+
+    await h.close();
+  });
+
+  test('flow versions accumulate on update and rollback restores a prior graph', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const graph = (modelId: string) => ({
+      version: 1, name: 'v', nodes: [
+        { id: 'trigger', type: 'trigger', label: 'in', config: {} },
+        { id: 'm', type: 'model', label: 'm', config: { modelId } },
+        { id: 'out', type: 'output', label: 'out', config: {} },
+      ], edges: [
+        { id: 'e1', source: 'trigger', target: 'm' },
+        { id: 'e2', source: 'm', target: 'out' },
+      ],
+    });
+    const created = await h.app.inject({ method: 'POST', url: '/api/flows', headers: { cookie }, payload: { name: 'v1', graph: graph('calo-tuyul') } });
+    expect(created.statusCode).toBe(200);
+    const flowId = created.json().id as string;
+    const put = await h.app.inject({ method: 'PUT', url: `/api/flows/${flowId}`, headers: { cookie }, payload: { name: 'v2', graph: graph('calo-kilat') } });
+    expect(put.statusCode).toBe(200);
+    const versions = await h.app.inject({ method: 'GET', url: `/api/flows/${flowId}/versions`, headers: { cookie } });
+    expect(versions.statusCode).toBe(200);
+    const list = versions.json() as { id: number; name: string }[];
+    expect(list.length).toBe(2);
+    expect(list[0]?.name).toBe('v2');
+    // Roll back to the first version (v1).
+    const firstVersionId = list[list.length - 1]!.id;
+    const rollback = await h.app.inject({ method: 'POST', url: `/api/flows/${flowId}/versions/${firstVersionId}/rollback`, headers: { cookie } });
+    expect(rollback.statusCode).toBe(200);
+    expect(rollback.json().name).toBe('v1');
+    const after = await h.app.inject({ method: 'GET', url: '/api/flows', headers: { cookie } });
+    const row = (after.json() as { id: string; name: string }[]).find((r) => r.id === flowId)!;
+    expect(row.name).toBe('v1');
+    // Append-only: rollback adds a third version.
+    const versions2 = await h.app.inject({ method: 'GET', url: `/api/flows/${flowId}/versions`, headers: { cookie } });
+    expect((versions2.json() as unknown[]).length).toBe(3);
     await h.close();
   });
 });
@@ -732,4 +843,108 @@ describe('SSE streaming', () => {
     upstream.stop();
     await h.close();
   });
+});
+
+describe('E2E flow-to-billing loop', () => {
+  test('flow execution settles billed usage, then invoice webhook credits wallet', async () => {
+    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'root@example.com', password: 'root-password-123' } });
+    const adminCookie = String(login.headers['set-cookie']).split(';')[0];
+    const reg = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'e2e@example.com', password: 'password123' } });
+    const cookie = String(reg.headers['set-cookie']).split(';')[0];
+    const userId = reg.json().user.id as string;
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 50_000_000, promo_credit_micro_idr = 0, tier = 'HUSTLER' WHERE id = ?").run(userId);
+
+    // Set up upstream mock engine
+    let engineCalls = 0;
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: () => {
+        engineCalls += 1;
+        return new Response(JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: 'flow-response' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+
+    try {
+      // Create a flow: trigger → guard → model → output
+      const graph = {
+        version: 1,
+        name: 'e2e-flow',
+        nodes: [
+          { id: 'trigger', type: 'trigger', config: {} },
+          { id: 'guard', type: 'guard', config: { prompt: 'E2E GUARD' } },
+          { id: 'model', type: 'model', config: { modelId: 'calo-kilat', timeoutMs: 1000 } },
+          { id: 'out', type: 'output', config: {} },
+        ],
+        edges: [
+          { id: 'e1', source: 'trigger', target: 'guard' },
+          { id: 'e2', source: 'guard', target: 'model' },
+          { id: 'e3', source: 'model', target: 'out' },
+        ],
+      };
+      const flowRes = await h.app.inject({ method: 'POST', url: '/api/flows', headers: { cookie }, payload: { name: 'e2e-flow', graph } });
+      expect(flowRes.statusCode).toBe(200);
+      const alias = flowRes.json().alias as string;
+      expect(alias).toBeTruthy();
+
+      // Execute chat via flow alias
+      const beforeBalance = (h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number }).balance_micro_idr;
+      const chatRes = await h.app.inject({
+        method: 'POST',
+        url: '/v1/chat/completions',
+        headers: { authorization: `Bearer ${key}` },
+        payload: { model: `flow:${alias}`, messages: [{ role: 'user', content: 'hello' }] },
+      });
+      expect(chatRes.statusCode).toBe(200);
+      expect(chatRes.json().choices[0].message.content).toBe('flow-response');
+      expect(engineCalls).toBeGreaterThan(0);
+
+      // Usage row should be written with route_alias
+      const usage = h.db.prepare('SELECT route_alias, billed_micro_idr FROM usage_logs WHERE user_id = ?').get(userId) as { route_alias: string; billed_micro_idr: number } | undefined;
+      expect(usage?.route_alias).toBe(alias);
+      expect(usage?.billed_micro_idr).toBeGreaterThan(0);
+
+      // Balance debited
+      const afterBalance = (h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number }).balance_micro_idr;
+      expect(afterBalance).toBeLessThan(beforeBalance);
+
+      // Top up invoice and confirm via HMAC webhook
+      const top = await h.app.inject({ method: 'POST', url: '/api/billing/topup', headers: { cookie }, payload: { amountIdr: 25000, method: 'qris' } });
+      expect(top.statusCode).toBe(200);
+      const invoiceId = top.json().invoiceId as string;
+      const payloadObj = { invoiceId, eventId: 'e2e-evt', amountIdr: 25000 };
+      const sig = createHmac('sha256', 'webhook-secret').update(JSON.stringify(payloadObj)).digest('hex');
+      const webhookRes = await h.app.inject({
+        method: 'POST', url: '/api/billing/webhook/qris',
+        headers: { 'content-type': 'application/json', 'x-webhook-signature': sig },
+        payload: JSON.stringify(payloadObj),
+      });
+      expect(webhookRes.statusCode).toBe(200);
+      expect(webhookRes.json().status).toBe('PAID');
+
+      const finalBalance = (h.db.prepare('SELECT balance_micro_idr FROM users WHERE id = ?').get(userId) as { balance_micro_idr: number }).balance_micro_idr;
+      expect(finalBalance).toBeGreaterThan(afterBalance);
+      expect(finalBalance).toBe(afterBalance + 25_000_000_000);
+
+      // Admin can see margin and engine health
+      const margin = await h.app.inject({ method: 'GET', url: '/api/admin/margin', headers: { cookie: adminCookie } });
+      expect(margin.statusCode).toBe(200);
+      const health = await h.app.inject({ method: 'POST', url: '/api/admin/cron/engine-health', headers: { cookie: adminCookie } });
+      expect(health.statusCode).toBe(200);
+
+      // Version history exists and rollback works
+      const versions = await h.app.inject({ method: 'GET', url: `/api/flows/${flowRes.json().id}/versions`, headers: { cookie } });
+      expect(versions.statusCode).toBe(200);
+      expect((versions.json() as unknown[]).length).toBeGreaterThanOrEqual(1);
+    } finally {
+      upstream.stop();
+      await h.close();
+    }
+  }, 60_000);
 });

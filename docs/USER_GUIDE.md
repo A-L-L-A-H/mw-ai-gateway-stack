@@ -60,13 +60,15 @@ curl.exe https://calo-api.e-isp.id/v1/chat/completions `
   -d '{"model":"flow:<your-flow-alias>","messages":[{"role":"user","content":"Halo CALO"}]}'
 ```
 
-The gateway walks the flow's model and fallback nodes in order, applies each node's timeout, and moves to the next candidate when one fails. A Guard node's prompt is prepended to the request.
+The gateway walks the flow's model and fallback nodes in order, applies each node's timeout, and moves to the next candidate when one fails. A Guard node's prompt is prepended to the request. **Test Run** in the Studio now executes the flow against its configured models (when the engine is configured) and shows the first response, or reports that the graph has no model nodes.
 
-**Current limits:** only the model, fallback and guard node types affect execution. Router conditions are not evaluated, and Test Run validates graph structure rather than executing the graph. Do not treat a saved graph as a fully active production workflow.
+**Current limits:** only the model, fallback and guard node types affect execution. Router conditions are not evaluated. If the engine is not configured, Test Run falls back to structure validation.
 
 ## Billing status / Status pembayaran
 
-The billing page can calculate the displayed fee breakdown and create a pending invoice record. **Payment collection is not integrated in this release.** There is no provider checkout, QRIS code, e-wallet deeplink, or VA number to pay, and the invoice panel says so explicitly. A pending invoice is confirmed manually by a CALO operator, so the balance is not credited by the page alone. Never transfer money for a pending invoice without a confirmed operator instruction. Signed webhook handling is an integration point for a future payment provider, not a customer payment path.
+The billing page calculates the fee breakdown, creates a pending invoice, and — on deployments where Midtrans credentials are configured — opens a secure Midtrans checkout window. Choose a method, enter an amount, and press **Create invoice**. If a checkout button appears, follow it to pay via QRIS, e-wallet, or VA; the balance is credited automatically after Midtrans confirms payment. You can close the page while payment is processing; the Studio polls the invoice and updates the ledger when it is settled.
+
+If no checkout button appears, the deployment has no payment gateway configured. In that case the invoice is confirmed manually by a CALO operator; keep the invoice number and contact support. Never transfer money for a pending invoice without a confirmed operator instruction.
 
 The six accepted payment methods are QRIS, DANA, OVO, GoPay, ShopeePay, and Virtual Account. Cards, USDT and other crypto rails are not implemented yet.
 
@@ -89,7 +91,7 @@ Use the **ID / EN** control in the top navigation to switch between Bahasa Indon
 | What you see | What to do |
 |---|---|
 | `AUTH_INVALID_KEY` | Re-copy the key shown once at issuance, or issue a new key and revoke the old one. |
-| `INSUFFICIENT_BALANCE` | The account has insufficient available balance. Top-ups are confirmed manually by the operator in this release. |
+| `INSUFFICIENT_BALANCE` | The account has insufficient available balance. Top up through the Billing page's Midtrans checkout where available. |
 | `QUOTA_EXCEEDED` / `daily quota exhausted` | The free tier's daily token quota for that model is used up. It resets each day, or the operator can raise the tier. |
 | `UPSTREAM_NOT_CONFIGURED` | Contact the operator; the engine key or model route has not been configured. |
 | `UPSTREAM_UNAVAILABLE` / timeout | Retry after the operator confirms engine health and route availability. Avoid retrying rapidly. |

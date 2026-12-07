@@ -39,6 +39,7 @@ export function openDatabase(path: string): Db {
       key_hash TEXT NOT NULL UNIQUE,
       display_last4 TEXT NOT NULL,
       banned INTEGER NOT NULL DEFAULT 0,
+      scope TEXT NOT NULL DEFAULT 'full',
       created_at TEXT NOT NULL,
       last_used_at TEXT,
       revoked_at TEXT
@@ -51,6 +52,14 @@ export function openDatabase(path: string): Db {
       graph_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS flow_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      flow_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      graph_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_flow_versions_flow ON flow_versions(flow_id, id);
     CREATE TABLE IF NOT EXISTS topup_events (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),
@@ -100,6 +109,16 @@ export function openDatabase(path: string): Db {
       latency_ms INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS webhook_events (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      next_retry_at TEXT,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS model_routes (
       model_id TEXT PRIMARY KEY,
       enabled INTEGER NOT NULL DEFAULT 1,
@@ -123,7 +142,15 @@ export function openDatabase(path: string): Db {
       checked_at TEXT NOT NULL
     );
   `);
+  migrate(db);
   return db;
+}
+
+/** Additive migrations for databases created before a column existed. */
+function migrate(db: Db): void {
+  const hasColumn = (table: string, column: string): boolean =>
+    (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+  if (!hasColumn('api_keys', 'scope')) db.run("ALTER TABLE api_keys ADD COLUMN scope TEXT NOT NULL DEFAULT 'full'");
 }
 
 export function newId(): string {

@@ -2,6 +2,29 @@
 
 All notable CALO changes are recorded here. Versions use Semantic Versioning; release tags use `vMAJOR.MINOR.PATCH`.
 
+## [0.3.0] — 2026-12-07 — Webhook retry, engine health cron, paginated console
+
+### Added
+
+- Console paginated usage table: Time, Model, Flow, Tokens, Cost, Fallbacks, Latency columns; prev/next page controls.
+- Webhook retry cron (`/api/admin/cron/webhook-retry`) with exponential backoff and dead-letter queue (`/api/admin/webhooks/dead-letter`).
+- Engine health monitoring cron (`/api/admin/cron/engine-health`) with alert webhook on unhealthy engine.
+- E2E test suite for full flow-to-billing loop (flow creation → chat execution → settlement → invoice webhook credit).
+
+## [0.2.1] — 2026-12-07 — Midtrans Snap billing integration
+
+### Added
+
+- Midtrans Snap checkout integration: top-up endpoint returns `checkoutUrl` when Midtrans credentials are configured.
+- Midtrans webhook handler at `/api/billing/webhook/midtrans` with SHA256 signature verification per Midtrans spec.
+- Automatic settlement on `settlement`/`capture=accept` status; marks invoice `FAILED` on `deny`/`cancel`/`expire`/`capture=deny`; keeps `PENDING` for pending status.
+- Midtrans configuration via `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION` environment variables.
+- Test coverage for Snap token creation, successful settlement webhook, failed payment webhook, and invalid signature rejection.
+
+### Fixed
+
+- Midtrans webhook now correctly verifies signature using `order_id + status_code + gross_amount + server_key` per Midtrans documentation.
+
 ## [0.2.0] — 2026-12-07 — Studio foundation hardening
 
 ### Fixed
@@ -43,4 +66,4 @@ All notable CALO changes are recorded here. Versions use Semantic Versioning; re
 - Initial post-launch fix: `db752cd` (Redis startup graceful degradation), merged as `74e1d20`.
 - Local verification for this release: `bun run build` — 3 typechecks, 52 Bun tests, 19 Vitest tests, all green.
 - Installer verification: `scripts/install.ps1 -ConfigureOnly` generates four secrets of the expected length, is idempotent on re-run, and never prints secret values.
-- This release's production deployment will be recorded after the code changes pass review and verification.
+- Merged to main as `bb4a0ed` (PR #2). Production deployment and live verification pending Coolify deploy.

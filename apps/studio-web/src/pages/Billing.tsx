@@ -7,15 +7,16 @@ import { formatIdr } from '../components/format.ts';
 
 interface Invoice {
   invoiceId: string;
-  status: 'PENDING' | 'PAID' | 'EXPIRED';
+  status: 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED';
   amountIdr: number;
   netCreditedIdr: number;
+  checkoutUrl?: string | undefined;
 }
 
 /** Backend invoice rows are snake_case; mapped to Invoice at the boundary. */
 interface InvoiceRow {
   id: string;
-  status: 'PENDING' | 'PAID' | 'EXPIRED';
+  status: 'PENDING' | 'PAID' | 'EXPIRED' | 'FAILED';
   amount_idr: number;
   net_credited_micro_idr: number;
 }
@@ -38,12 +39,13 @@ const MINIMUM: Record<PaymentMethod, number> = {
   qris: 10_000, dana: 15_000, ovo: 15_000, gopay: 15_000, shopeepay: 15_000, va: 50_000,
 };
 
-function mapInvoice(row: InvoiceRow): Invoice {
+function mapInvoice(row: InvoiceRow, checkoutUrl?: string): Invoice {
   return {
     invoiceId: row.id,
     status: row.status,
     amountIdr: row.amount_idr,
     netCreditedIdr: Number(BigInt(row.net_credited_micro_idr) / 1_000_000n),
+    checkoutUrl,
   };
 }
 
@@ -81,7 +83,7 @@ export function Billing(): React.JSX.Element {
     const timer = setInterval(() => {
       void apiFetch<InvoiceRow>(`/billing/invoices/${encodeURIComponent(invoice.invoiceId)}`)
         .then((row) => {
-          const next = mapInvoice(row);
+          const next = mapInvoice(row, invoice.checkoutUrl);
           setInvoice(next);
           if (next.status !== 'PENDING') loadLedger();
         })
@@ -156,7 +158,17 @@ export function Billing(): React.JSX.Element {
           <h2 id="invoice-title" style={{ fontSize: '1rem' }}>{t('billing.invoice', { id: invoice.invoiceId })}</h2>
           <span className={`badge ${invoice.status === 'PENDING' ? 'badge-volt' : ''}`}>{t(`billing.${invoice.status.toLowerCase()}`)}</span>
           <p className="mono">{formatIdr(invoice.amountIdr)} → {formatIdr(invoice.netCreditedIdr)}</p>
-          {invoice.status === 'PENDING' && <p className="muted" style={{ fontSize: '.78rem' }}>{t('billing.checkoutPending')}</p>}
+          {invoice.status === 'PENDING' && (
+            invoice.checkoutUrl ? (
+              <div>
+                <a className="btn btn-primary" href={invoice.checkoutUrl} target="_blank" rel="noopener noreferrer">
+                  {t('billing.checkout')}
+                </a>
+                <p className="muted" style={{ fontSize: '.78rem' }}>{t('billing.checkoutLive')}</p>
+              </div>
+            ) : <p className="muted" style={{ fontSize: '.78rem' }}>{t('billing.checkoutPending')}</p>
+          )}
+          {invoice.status === 'FAILED' && <p className="error-text">{t('billing.checkoutFailed')}</p>}
         </section>
       )}
 

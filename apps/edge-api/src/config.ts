@@ -19,6 +19,11 @@ export interface AppConfig {
   readonly engineEncryptionKey: string | null;
   readonly engineTimeoutMs: number;
   readonly engineMaxRetries: number;
+  readonly midtransClientKey: string | null;
+  readonly midtransServerKey: string | null;
+  readonly midtransIsProduction: boolean;
+  readonly publicBaseUrl: string;
+  readonly engineHealthWebhookUrl: string | null;
 }
 
 export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -47,5 +52,10 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     engineEncryptionKey: envSource.ENCRYPTION_KEY ?? envSource.CALO_ENCRYPTION_KEY ?? envSource.ENGINE_CONFIG_ENCRYPTION_KEY ?? null,
     engineTimeoutMs: Number(envSource.ENGINE_TIMEOUT_MS ?? 10_000),
     engineMaxRetries: Number(envSource.ENGINE_MAX_RETRIES ?? 2),
+    midtransClientKey: envSource.MIDTRANS_CLIENT_KEY ?? null,
+    midtransServerKey: envSource.MIDTRANS_SERVER_KEY ?? null,
+    midtransIsProduction: envSource.MIDTRANS_IS_PRODUCTION === 'true',
+    publicBaseUrl: envSource.PUBLIC_BASE_URL ?? (isProduction ? 'https://calo-api.e-isp.id' : 'http://localhost:4000'),
+    engineHealthWebhookUrl: envSource.ENGINE_HEALTH_WEBHOOK_URL ?? null,
   };
 }
