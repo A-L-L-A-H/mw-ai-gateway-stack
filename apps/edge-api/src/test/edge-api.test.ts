@@ -572,6 +572,47 @@ describe('privacy, CORS and honest upstream errors', () => {
     await h.close();
   });
 
+  test('admin cron monthly-credit grants promo to SULTAN and SINDIKAT users', async () => {
+    const h = await harness({ adminEmail: 'root@example.com', adminPassword: 'root-password-123' });
+    const login = await h.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'root@example.com', password: 'root-password-123' } });
+    const cookie = String(login.headers['set-cookie']).split(';')[0];
+
+    const sultan = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'sultan@example.com', password: 'password123' } });
+    const sultanId = sultan.json().user.id as string;
+    h.db.prepare("UPDATE users SET tier = 'SULTAN' WHERE id = ?").run(sultanId);
+
+    const sindikat = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'sindikat@example.com', password: 'password123' } });
+    const sindikatId = sindikat.json().user.id as string;
+    h.db.prepare("UPDATE users SET tier = 'SINDIKAT' WHERE id = ?").run(sindikatId);
+
+    const normal = await h.app.inject({ method: 'POST', url: '/api/auth/register', payload: { email: 'normal@example.com', password: 'password123' } });
+    const normalId = normal.json().user.id as string;
+
+    const beforeSultan = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sultanId) as { promo_credit_micro_idr: number };
+    const beforeSindikat = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sindikatId) as { promo_credit_micro_idr: number };
+    const beforeNormal = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(normalId) as { promo_credit_micro_idr: number };
+    // Admin is SINDIKAT tier by ensureAdminFromEnv
+    const adminId = h.db.prepare("SELECT id FROM users WHERE email = 'root@example.com'").get() as { id: string } | undefined;
+    const beforeAdmin = adminId ? h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(adminId.id) as { promo_credit_micro_idr: number } : { promo_credit_micro_idr: 0 };
+
+    const cron = await h.app.inject({ method: 'POST', url: '/api/admin/cron/monthly-credit', headers: { cookie } });
+    expect(cron.statusCode).toBe(200);
+    // Admin (SINDIKAT) + sultan + sindikat = 3 users
+    expect(cron.json().granted).toBe(3);
+
+    const afterSultan = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sultanId) as { promo_credit_micro_idr: number };
+    const afterSindikat = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(sindikatId) as { promo_credit_micro_idr: number };
+    const afterNormal = h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(normalId) as { promo_credit_micro_idr: number };
+    const afterAdmin = adminId ? h.db.prepare('SELECT promo_credit_micro_idr FROM users WHERE id = ?').get(adminId.id) as { promo_credit_micro_idr: number } : { promo_credit_micro_idr: 0 };
+
+    expect(afterSultan.promo_credit_micro_idr - beforeSultan.promo_credit_micro_idr).toBe(400_000_000_000); // Rp 400.000
+    expect(afterSindikat.promo_credit_micro_idr - beforeSindikat.promo_credit_micro_idr).toBe(2_000_000_000_000); // Rp 2.000.000
+    expect(afterAdmin.promo_credit_micro_idr - beforeAdmin.promo_credit_micro_idr).toBe(2_000_000_000_000); // Rp 2.000.000 (SINDIKAT tier)
+    expect(afterNormal.promo_credit_micro_idr - beforeNormal.promo_credit_micro_idr).toBe(0);
+
+    await h.close();
+  });
+
   test('flow versions accumulate on update and rollback restores a prior graph', async () => {
     const h = await harness();
     const { cookie } = await h.register();

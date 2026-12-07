@@ -70,6 +70,20 @@ export function creditWallet(db: Db, userId: string, microIdr: bigint, requestId
   return tx.immediate();
 }
 
+export function creditPromoWallet(db: Db, userId: string, microIdr: bigint, requestId: string): boolean {
+  const tx = db.transaction(() => {
+    const existing = db.prepare("SELECT id FROM wallet_ledger WHERE request_id = ? AND type = 'promo'").get(requestId);
+    if (existing) return false;
+    const user = readUser(db, userId);
+    const nextPromo = assertSafeMicro(BigInt(user.promo_credit_micro_idr) + microIdr);
+    db.prepare('UPDATE users SET promo_credit_micro_idr = ? WHERE id = ?').run(nextPromo, userId);
+    db.prepare(`INSERT INTO wallet_ledger (id, user_id, request_id, type, amount_micro_idr, balance_after_micro_idr, created_at)
+      VALUES (?, ?, ?, 'promo', ?, ?, ?)`).run(newId(), userId, requestId, Number(microIdr), nextPromo, nowIso());
+    return true;
+  });
+  return tx.immediate();
+}
+
 /**
  * Authorization hold: reserves the funds atomically (BEGIN IMMEDIATE) so two
  * concurrent requests can never spend the same balance. Promo credit is taken

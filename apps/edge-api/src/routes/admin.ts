@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { AdminEngineConfigUpdateSchema, AdminModelRouteUpdateSchema, CALO_MODELS, MODEL_IDS, isModelId } from '@calo/core';
+import { AdminEngineConfigUpdateSchema, AdminModelRouteUpdateSchema, CALO_MODELS, MODEL_IDS, isModelId, TIER_CONFIG, type TierId } from '@calo/core';
 import type { AppConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { nowIso } from '../db.ts';
 import { fail, requireAdmin, requireUser } from '../security.ts';
+import { creditPromoWallet } from '../wallet.ts';
 import { checkEngine, lastEngineStatus } from '../engine.ts';
 
 export function registerAdminRoutes(app: FastifyInstance, db: Db, config: AppConfig): void {
@@ -94,5 +95,19 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db, config: AppCon
       daily: daily.map((point) => ({ day: `${point.day}T00:00:00.000Z`, revenueMicroIdr: String(point.revenue), cogsMicroIdr: String(point.cost) })),
     };
   });
-}
 
+  // Manual trigger for monthly subscription credit (cron target). Grants promo credit per tier.
+  app.post('/api/admin/cron/monthly-credit', async (request) => {
+    requireAdmin(await requireUser(request, db, config));
+    const users = db.prepare('SELECT id, tier FROM users WHERE tier IN (?, ?)').all('SULTAN', 'SINDIKAT') as { id: string; tier: TierId }[];
+    let granted = 0;
+    for (const u of users) {
+      const amount = TIER_CONFIG[u.tier]?.monthlyCreditMicroIdr ?? 0;
+      if (amount > 0) {
+        creditPromoWallet(db, u.id, BigInt(amount), `subscription:monthly:${u.tier}:${u.id}`);
+        granted += 1;
+      }
+    }
+    return { ok: true, granted, timestamp: nowIso() };
+  });
+}
