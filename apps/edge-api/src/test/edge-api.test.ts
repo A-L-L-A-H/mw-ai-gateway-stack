@@ -24,6 +24,9 @@ const BASE: AppConfig = {
   engineEncryptionKey: null,
   engineTimeoutMs: 1000,
   engineMaxRetries: 0,
+  midtransClientKey: null,
+  midtransServerKey: null,
+  midtransIsProduction: false,
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {

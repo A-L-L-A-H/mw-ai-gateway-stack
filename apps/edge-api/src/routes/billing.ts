@@ -9,6 +9,7 @@ import { parsePagination } from '../pagination.ts';
 import { assertSafeMicro } from '../wallet.ts';
 import { HttpError, envelope, fail, requireUser, sha256 } from '../security.ts';
 import { creditWallet } from '../wallet.ts';
+import { createMidtransSnapToken, verifyMidtransSignature, isSuccessfulPayment, isFailedPayment, type MidtransChargeResponse } from '../routes/midtrans.ts';
 
 export async function registerBillingRoutes(app: FastifyInstance, db: Db, config: AppConfig): Promise<void> {
   app.post('/api/billing/topup', { schema: { body: TopupRequestSchema } }, async (request) => {
@@ -22,15 +23,35 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
     }
     const id = newId();
     assertSafeMicro(idrToMicro(breakdown.netCreditedIdr));
+    // Default provider is 'internal' (manual/sandbox); becomes 'midtrans' only if Snap succeeds
     db.prepare(`INSERT INTO topup_events (id, user_id, provider, invoice_id, amount_idr, net_credited_micro_idr, status, created_at)
       VALUES (?, ?, 'internal', ?, ?, ?, 'PENDING', ?)`)
       .run(id, claims.sub, `inv_${id}`, breakdown.amountIdr, Number(idrToMicro(breakdown.netCreditedIdr)), nowIso());
+
+    let checkoutUrl: string | undefined;
+    if (config.midtransClientKey && config.midtransServerKey) {
+      try {
+        const user = db.prepare('SELECT email FROM users WHERE id = ?').get(claims.sub) as { email: string } | undefined;
+        const snap = await createMidtransSnapToken(config, {
+          orderId: id,
+          amountIdr: breakdown.amountIdr,
+          customerEmail: user?.email ?? 'user@calo.local',
+        });
+        checkoutUrl = snap.redirect_url;
+        db.prepare('UPDATE topup_events SET provider = ? WHERE id = ?').run('midtrans', id);
+      } catch (error) {
+        // Log error but don't fail - invoice still created with internal provider
+        console.error('Midtrans token creation failed:', error);
+      }
+    }
+
     return {
       invoiceId: id,
       status: 'PENDING',
       amountIdr: breakdown.amountIdr,
       netCreditedIdr: breakdown.netCreditedIdr,
       feePassedToCustomerIdr: breakdown.feePassedToCustomerIdr,
+      checkoutUrl,
     };
   });
 
@@ -90,6 +111,45 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
     done();
   };
   await app.register(webhookPlugin);
+
+  // Midtrans-specific webhook (signature verified via Midtrans SHA256, not HMAC)
+  app.post('/api/billing/webhook/midtrans', async (request) => {
+    if (!config.midtransServerKey) {
+      throw new HttpError(503, envelope('BILLING_WEBHOOK_INVALID', 'Midtrans not configured'));
+    }
+    const payload = request.body as MidtransChargeResponse;
+    if (!payload.order_id || !payload.signature_key) {
+      fail(400, 'BILLING_WEBHOOK_INVALID', 'Invalid Midtrans payload');
+    }
+    if (!verifyMidtransSignature(payload, config.midtransServerKey)) {
+      fail(400, 'BILLING_WEBHOOK_INVALID', 'Invalid Midtrans signature');
+    }
+    const invoiceId = payload.order_id;
+    const apply = db.transaction(() => {
+      const row = db.prepare(`SELECT * FROM topup_events WHERE id = ? AND provider = 'midtrans'`)
+        .get(invoiceId) as
+        { id: string; user_id: string; status: string; amount_idr: number; net_credited_micro_idr: number } | undefined;
+      if (!row) fail(404, 'BILLING_INVOICE_NOT_FOUND', 'Invoice not found');
+      if (row.status !== 'PENDING') return { status: row.status, duplicate: true };
+      // Midtrans sends gross_amount as string, compare numerically
+      if (Number(payload.gross_amount) !== row.amount_idr) fail(400, 'BILLING_INVALID_AMOUNT', 'Webhook amount mismatch');
+
+      if (isSuccessfulPayment(payload)) {
+        db.prepare("UPDATE topup_events SET status = ?, provider_event_id = ?, signature_hash = ? WHERE id = ?")
+          .run('PAID', payload.transaction_id, payload.signature_key, row.id);
+        creditWallet(db, row.user_id, BigInt(row.net_credited_micro_idr), `topup:${row.id}`);
+        return { status: 'PAID', duplicate: false };
+      }
+      if (isFailedPayment(payload)) {
+        db.prepare("UPDATE topup_events SET status = ?, provider_event_id = ?, signature_hash = ? WHERE id = ?")
+          .run('FAILED', payload.transaction_id, payload.signature_key, row.id);
+        return { status: 'FAILED', duplicate: false };
+      }
+      // Pending - keep as PENDING
+      return { status: 'PENDING', duplicate: false };
+    });
+    return apply.immediate();
+  });
 
   if (!config.isProduction && config.devSandbox) {
     app.post('/api/billing/sandbox/confirm', async (request) => {
