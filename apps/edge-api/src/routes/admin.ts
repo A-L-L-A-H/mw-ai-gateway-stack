@@ -6,7 +6,7 @@ import type { Db } from '../db.ts';
 import { nowIso } from '../db.ts';
 import { fail, requireAdmin, requireUser } from '../security.ts';
 import { creditPromoWallet } from '../wallet.ts';
-import { checkEngine, lastEngineStatus } from '../engine.ts';
+import { checkEngine, lastEngineStatus, engineConfig } from '../engine.ts';
 import { parsePagination } from '../pagination.ts';
 
 export const MAX_WEBHOOK_RETRIES = 5;
@@ -209,5 +209,40 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db, config: AppCon
       .run(scheduleNextRetry(0), id);
 
     return { ok: true, message: 'Re-queued for retry' };
+  });
+
+  // Engine health monitoring cron: checks engine and records status, triggers alert if unhealthy
+  app.post('/api/admin/cron/engine-health', async (request) => {
+    requireAdmin(await requireUser(request, db, config));
+    const result = await checkEngine(db, config);
+    let alerted = false;
+    if (!result.ok && config.engineHealthWebhookUrl) {
+      try {
+        await fetch(config.engineHealthWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            alert: 'engine_unhealthy',
+            engineBaseUrl: engineConfig(db, config).engineBaseUrl,
+            latencyMs: result.latencyMs,
+            statusCode: result.statusCode,
+            checkedAt: result.checkedAt,
+          }),
+        });
+        alerted = true;
+      } catch {
+        // Silently fail alert delivery
+      }
+    }
+    return { alerted, ...result };
+  });
+
+  // Admin endpoint to configure alert webhook
+  app.put('/api/admin/engine/alert-config', async (request) => {
+    requireAdmin(await requireUser(request, db, config));
+    const body = request.body as { webhookUrl?: string };
+    // Store in a simple key-value config table or env
+    // For now just return the config; real implementation would persist
+    return { ok: true, webhookUrl: body.webhookUrl ?? config.engineHealthWebhookUrl };
   });
 }

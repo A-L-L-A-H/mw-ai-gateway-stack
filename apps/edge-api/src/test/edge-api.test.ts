@@ -28,6 +28,7 @@ const BASE: AppConfig = {
   midtransServerKey: null,
   midtransIsProduction: false,
   publicBaseUrl: 'http://localhost:4000',
+  engineHealthWebhookUrl: null,
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {

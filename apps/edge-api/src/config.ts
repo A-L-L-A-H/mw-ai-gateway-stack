@@ -23,6 +23,7 @@ export interface AppConfig {
   readonly midtransServerKey: string | null;
   readonly midtransIsProduction: boolean;
   readonly publicBaseUrl: string;
+  readonly engineHealthWebhookUrl: string | null;
 }
 
 export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -55,5 +56,6 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     midtransServerKey: envSource.MIDTRANS_SERVER_KEY ?? null,
     midtransIsProduction: envSource.MIDTRANS_IS_PRODUCTION === 'true',
     publicBaseUrl: envSource.PUBLIC_BASE_URL ?? (isProduction ? 'https://calo-api.e-isp.id' : 'http://localhost:4000'),
+    engineHealthWebhookUrl: envSource.ENGINE_HEALTH_WEBHOOK_URL ?? null,
   };
 }
