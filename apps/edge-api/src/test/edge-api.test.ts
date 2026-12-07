@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
+import { SignJWT, exportJWK, importPKCS8, importSPKI } from 'jose';
 import { buildApp } from '../server.ts';
 import { openDatabase } from '../db.ts';
 import type { AppConfig } from '../config.ts';
@@ -30,6 +31,10 @@ const BASE: AppConfig = {
   midtransIsProduction: false,
   publicBaseUrl: 'http://localhost:4000',
   engineHealthWebhookUrl: null,
+  identityJwksUrl: null,
+  identityIssuer: 'mw-identity',
+  identityAudience: 'mw-identity',
+  identityTenantClaim: 'tenant_id',
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {
@@ -76,12 +81,35 @@ describe('infrastructure', () => {
     await h.close();
   });
 
-  test('config accepts compose ENCRYPTION_KEY and OMNIROUTE_URL default', async () => {
+  test('config accepts compose ENCRYPTION_KEY, Magpie default URL and 60s timeout', async () => {
     const { loadConfig } = await import('../config.ts');
     const config = loadConfig({ NODE_ENV: 'test', ENCRYPTION_KEY: 'compose-key', OMNIROUTE_URL: 'http://engine:9' } as NodeJS.ProcessEnv);
     expect(config.engineEncryptionKey).toBe('compose-key');
     expect(config.engineBaseUrl).toBe('http://engine:9');
-    expect(loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).engineBaseUrl).toBe('http://omniroute:20128');
+    const defaults = loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+    expect(defaults.engineBaseUrl).toBe('http://magpie:3430');
+    expect(defaults.engineTimeoutMs).toBe(60_000);
+  });
+
+  test('engine health check treats /v1/models 200 with 404 /healthz (Magpie) as healthy', async () => {
+    const h = await harness();
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        const path = new URL(req.url).pathname;
+        if (path === '/v1/models') return new Response(JSON.stringify({ object: 'list', data: [] }), { status: 200 });
+        return new Response('not found', { status: 404 });
+      },
+    });
+    try {
+      const { checkEngine } = await import('../engine.ts');
+      const result = await checkEngine(h.db, { ...h.config, engineBaseUrl: `http://127.0.0.1:${upstream.port}` });
+      expect(result.ok).toBe(true);
+      expect(result.statusCode).toBe(200);
+    } finally {
+      upstream.stop();
+      await h.close();
+    }
   });
 
   test('health, OpenAPI 3.1 and Swagger docs are available', async () => {
@@ -189,6 +217,66 @@ describe('authentication and crypto', () => {
     expect(safeEqualHex('a', 'b')).toBe(false);
     await h.close();
   });
+});
+
+describe('mw-identity consumer', () => {
+  test('accepts an RS256 token via JWKS and persists tenant_id on the users row', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const publicJwk = await exportJWK(await importSPKI(publicKey, 'RS256'));
+    const jwksServer = Bun.serve({
+      port: 0,
+      fetch: () => Response.json({ keys: [{ ...publicJwk, kid: 'kid-test', alg: 'RS256', use: 'sig' }] }),
+    });
+    const jwksUrl = `http://127.0.0.1:${jwksServer.port}/jwks`;
+
+    const h = await harness({ identityJwksUrl: jwksUrl });
+    try {
+      const signingKey = await importPKCS8(privateKey, 'RS256');
+      const token = await new SignJWT({ tenant_id: 'tenant-acme', email: 'identity@example.com', role: 'member' })
+        .setProtectedHeader({ alg: 'RS256', kid: 'kid-test' })
+        .setSubject('identity-sub-1')
+        .setIssuer('mw-identity')
+        .setAudience('mw-identity')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(signingKey);
+
+      const first = await h.app.inject({ method: 'GET', url: '/api/auth/session', headers: { authorization: `Bearer ${token}` } });
+      expect(first.statusCode).toBe(200);
+      expect(first.json().user.email).toBe('identity@example.com');
+      expect(first.json().user.tenant_id).toBe('tenant-acme');
+
+      const stored = h.db.prepare('SELECT tenant_id, identity_subject FROM users WHERE email = ?').get('identity@example.com') as
+        { tenant_id: string; identity_subject: string };
+      expect(stored).toEqual({ tenant_id: 'tenant-acme', identity_subject: 'identity-sub-1' });
+
+      // Second request reuses the same local user row.
+      const second = await h.app.inject({ method: 'GET', url: '/api/auth/session', headers: { authorization: `Bearer ${token}` } });
+      expect(second.json().user.id).toBe(first.json().user.id);
+
+      // A token signed by an unknown key is rejected, not silently downgraded.
+      const forged = await new SignJWT({ tenant_id: 'tenant-evil', email: 'evil@example.com' })
+        .setProtectedHeader({ alg: 'RS256', kid: 'kid-test' })
+        .setSubject('evil-sub')
+        .setIssuer('mw-identity')
+        .setAudience('mw-identity')
+        .setExpirationTime('5m')
+        .sign(await importPKCS8(generateKeyPairSync('rsa', {
+          modulusLength: 2048,
+          privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+          publicKeyEncoding: { type: 'spki', format: 'pem' },
+        }).privateKey, 'RS256'));
+      const rejected = await h.app.inject({ method: 'GET', url: '/api/auth/session', headers: { authorization: `Bearer ${forged}` } });
+      expect(rejected.statusCode).toBe(401);
+    } finally {
+      await h.close();
+      jwksServer.stop(true);
+    }
+  }, 30_000);
 });
 
 describe('billing and webhooks', () => {

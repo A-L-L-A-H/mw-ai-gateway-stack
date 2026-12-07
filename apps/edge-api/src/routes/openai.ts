@@ -8,6 +8,7 @@ import { sha256 } from '../security.ts';
 import { HttpError, fail, requireUser } from '../security.ts';
 import { buildBillingEvent, callEngine, countTokens, isConfigured, sanitizeResponse, streamEngine } from '../engine.ts';
 import { flowGuardPrompt, preauthorize, refundHold, resolveFlowModels, settle } from '../wallet.ts';
+import { resolveIdentityUser, verifyIdentityToken } from '../identity.ts';
 
 function apiKeyFrom(request: FastifyRequest): string | null {
   const header = request.headers.authorization;
@@ -60,13 +61,18 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
         fail(401, 'AUTH_UNAUTHORIZED', 'Invalid playground token');
       }
     } else if (rawKey) {
-      const key = db.prepare('SELECT id, user_id, banned, revoked_at, scope FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
-        { id: string; user_id: string; banned: number; revoked_at: string | null; scope: string } | undefined;
-      if (!key || key.banned || key.revoked_at) fail(401, 'AUTH_INVALID_KEY', 'Invalid API key');
-      if (key.scope === 'billing') fail(403, 'AUTH_FORBIDDEN', 'This key scope cannot call chat completions');
-      keyId = key.id;
-      userId = key.user_id;
-      db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(new Date().toISOString(), key.id);
+      const identityClaims = await verifyIdentityToken(rawKey, config).catch(() => null);
+      if (identityClaims) {
+        userId = resolveIdentityUser(db, identityClaims).userId;
+      } else {
+        const key = db.prepare('SELECT id, user_id, banned, revoked_at, scope FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
+          { id: string; user_id: string; banned: number; revoked_at: string | null; scope: string } | undefined;
+        if (!key || key.banned || key.revoked_at) fail(401, 'AUTH_INVALID_KEY', 'Invalid API key');
+        if (key.scope === 'billing') fail(403, 'AUTH_FORBIDDEN', 'This key scope cannot call chat completions');
+        keyId = key.id;
+        userId = key.user_id;
+        db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(new Date().toISOString(), key.id);
+      }
     } else {
       const claims = await requireUser(request, db, config);
       userId = claims.sub;
@@ -78,7 +84,7 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     let chain: { modelId: 'calo-tuyul' | 'calo-kilat' | 'calo-santai' | 'calo-baperan' | 'calo-nembak' | 'calo-preman' | 'calo-sakti' | 'calo-orang-dalem'; timeoutMs: number }[];
     let publicModel: typeof chain[number]['modelId'];
     try {
-      chain = alias ? resolveFlowModels(db, alias, userId) : [{ modelId: body.model as typeof publicModel, timeoutMs: 10_000 }];
+      chain = alias ? resolveFlowModels(db, alias, userId) : [{ modelId: body.model as typeof publicModel, timeoutMs: config.engineTimeoutMs }];
       publicModel = chain[0]?.modelId ?? 'calo-tuyul';
     } catch {
       fail(404, 'FLOW_NOT_FOUND', 'Requested model or flow is unavailable');

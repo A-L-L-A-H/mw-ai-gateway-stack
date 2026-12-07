@@ -25,6 +25,10 @@ export interface AppConfig {
   readonly midtransIsProduction: boolean;
   readonly publicBaseUrl: string;
   readonly engineHealthWebhookUrl: string | null;
+  readonly identityJwksUrl: string | null;
+  readonly identityIssuer: string;
+  readonly identityAudience: string;
+  readonly identityTenantClaim: string;
 }
 
 export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -48,10 +52,10 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     adminEmail: envSource.CALO_ADMIN_EMAIL ?? null,
     adminPassword: envSource.CALO_ADMIN_PASSWORD ?? null,
     devSandbox: envSource.DEV_SANDBOX_ENABLED === 'true',
-    engineBaseUrl: envSource.OMNIROUTE_URL ?? 'http://omniroute:20128',
-    engineApiKey: envSource.OMNIROUTE_API_KEY ?? null,
+    engineBaseUrl: envSource.ENGINE_URL ?? envSource.MAGPIE_URL ?? envSource.OMNIROUTE_URL ?? 'http://magpie:3430',
+    engineApiKey: envSource.ENGINE_API_KEY ?? envSource.OMNIROUTE_API_KEY ?? envSource.MAGPIE_WEB_KEY ?? null,
     engineEncryptionKey: envSource.ENCRYPTION_KEY ?? envSource.CALO_ENCRYPTION_KEY ?? envSource.ENGINE_CONFIG_ENCRYPTION_KEY ?? null,
-    engineTimeoutMs: Number(envSource.ENGINE_TIMEOUT_MS ?? 10_000),
+    engineTimeoutMs: Number(envSource.ENGINE_TIMEOUT_MS ?? 60_000),
     engineMaxRetries: Number(envSource.ENGINE_MAX_RETRIES ?? 2),
     midtransClientKey: envSource.MIDTRANS_CLIENT_KEY ?? null,
     midtransServerKey: envSource.MIDTRANS_SERVER_KEY ?? null,
@@ -59,5 +63,9 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     midtransIsProduction: envSource.MIDTRANS_IS_PRODUCTION === 'true',
     publicBaseUrl: envSource.PUBLIC_BASE_URL ?? (isProduction ? 'https://calo-api.e-isp.id' : 'http://localhost:4000'),
     engineHealthWebhookUrl: envSource.ENGINE_HEALTH_WEBHOOK_URL ?? null,
+    identityJwksUrl: envSource.IDENTITY_JWKS_URL ?? null,
+    identityIssuer: envSource.IDENTITY_ISSUER ?? 'mw-identity',
+    identityAudience: envSource.IDENTITY_AUDIENCE ?? 'mw-identity',
+    identityTenantClaim: envSource.IDENTITY_TENANT_CLAIM ?? 'tenant_id',
   };
 }
