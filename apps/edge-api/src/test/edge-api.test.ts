@@ -35,6 +35,9 @@ const BASE: AppConfig = {
   identityIssuer: 'mw-identity',
   identityAudience: 'mw-identity',
   identityTenantClaim: 'tenant_id',
+  mwPayBaseUrl: 'https://pay.e-isp.id',
+  mwPayToken: '',
+  mwPayWebhookSecret: null,
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {
@@ -89,6 +92,23 @@ describe('infrastructure', () => {
     const defaults = loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv);
     expect(defaults.engineBaseUrl).toBe('http://magpie:3430');
     expect(defaults.engineTimeoutMs).toBe(60_000);
+  });
+
+  test('config reads the mw-pay service credential and defaults the base URL', async () => {
+    const { loadConfig } = await import('../config.ts');
+    const defaults = loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+    expect(defaults.mwPayBaseUrl).toBe('https://pay.e-isp.id');
+    expect(defaults.mwPayToken).toBe('');
+    expect(defaults.mwPayWebhookSecret).toBeNull();
+    const configured = loadConfig({
+      NODE_ENV: 'test',
+      MW_PAY_BASE_URL: 'http://127.0.0.1:4001',
+      MW_PAY_TOKEN: 'svc-token',
+      MW_PAY_WEBHOOK_SECRET: 'hook-secret',
+    } as NodeJS.ProcessEnv);
+    expect(configured.mwPayBaseUrl).toBe('http://127.0.0.1:4001');
+    expect(configured.mwPayToken).toBe('svc-token');
+    expect(configured.mwPayWebhookSecret).toBe('hook-secret');
   });
 
   test('engine health check treats /v1/models 200 with 404 /healthz (Magpie) as healthy', async () => {
@@ -1132,4 +1152,58 @@ describe('E2E flow-to-billing loop', () => {
       await h.close();
     }
   }, 60_000);
+});
+
+describe('mw-pay client', () => {
+  test('sends bearer token and idempotency key, and surfaces upstream failure as a CALO envelope', async () => {
+    const { MwPayClient } = await import('../lib/mw-pay.ts');
+    const seen: { url: string; auth: string | null; idempotency: string | null; body: unknown }[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        seen.push({
+          url: req.url,
+          auth: req.headers.get('authorization'),
+          idempotency: req.headers.get('idempotency-key'),
+          body: await req.json(),
+        });
+        if (req.url.endsWith('/v1/payment-intents')) {
+          return Response.json({ id: 'pi-1', status: 'requires_action', amountMinor: '25000000000', checkoutUrl: 'https://pay.test/checkout/pi-1', replayed: false });
+        }
+        return Response.json({ error: 'not found' }, { status: 404 });
+      },
+    });
+    const client = new MwPayClient({ ...BASE, mwPayBaseUrl: `http://127.0.0.1:${upstream.port}/`, mwPayToken: 'svc-token' });
+    try {
+      const intent = await client.createPaymentIntent({ customerId: 'cus-1', amountMinor: 25_000_000_000n }, 'intent-key-1');
+      expect(intent.checkoutUrl).toBe('https://pay.test/checkout/pi-1');
+      expect(seen[0]?.auth).toBe('Bearer svc-token');
+      expect(seen[0]?.idempotency).toBe('intent-key-1');
+      // Amounts travel as decimal strings, never JSON numbers.
+      expect((seen[0]?.body as { amountMinor: unknown }).amountMinor).toBe('25000000000');
+
+      let thrown: unknown;
+      try {
+        await client.ensureCustomer('user-1');
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      const status = (thrown as { status: number }).status;
+      const body = (thrown as { envelope: { error: { code: string } } }).envelope;
+      expect(status).toBe(404);
+      expect(body.error.code).toBe('MW_PAY_ERROR');
+    } finally {
+      upstream.stop();
+    }
+  }, 30_000);
+
+  test('mw-pay webhook signature verification matches sha256(payload + secret)', async () => {
+    const { MwPayClient } = await import('../lib/mw-pay.ts');
+    const payload = JSON.stringify({ id: 'pi-1', status: 'succeeded' });
+    const signature = createHash('sha256').update(payload + 'hook-secret').digest('hex');
+    expect(MwPayClient.verifySignature(payload, signature, 'hook-secret')).toBe(true);
+    expect(MwPayClient.verifySignature(payload, signature, 'wrong-secret')).toBe(false);
+    expect(MwPayClient.verifySignature(payload, '0'.repeat(64), 'hook-secret')).toBe(false);
+  });
 });

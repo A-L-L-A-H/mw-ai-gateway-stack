@@ -29,6 +29,9 @@ export interface AppConfig {
   readonly identityIssuer: string;
   readonly identityAudience: string;
   readonly identityTenantClaim: string;
+  readonly mwPayBaseUrl: string | null;
+  readonly mwPayToken: string | null;
+  readonly mwPayWebhookSecret: string | null;
 }
 
 export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -67,5 +70,8 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     identityIssuer: envSource.IDENTITY_ISSUER ?? 'mw-identity',
     identityAudience: envSource.IDENTITY_AUDIENCE ?? 'mw-identity',
     identityTenantClaim: envSource.IDENTITY_TENANT_CLAIM ?? 'tenant_id',
+    mwPayBaseUrl: envSource.MW_PAY_BASE_URL ?? 'https://pay.e-isp.id',
+    mwPayToken: envSource.MW_PAY_TOKEN ?? '',
+    mwPayWebhookSecret: envSource.MW_PAY_WEBHOOK_SECRET ?? null,
   };
 }

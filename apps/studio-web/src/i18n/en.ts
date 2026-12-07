@@ -168,6 +168,7 @@ export const en = {
     UPSTREAM_UNAVAILABLE: 'Upstream is unavailable.',
     UPSTREAM_TIMEOUT: 'Upstream timed out.',
     UPSTREAM_RATE_LIMITED: 'Upstream is rate limited.',
+    MW_PAY_ERROR: 'Payment service rejected the request.',
     INTERNAL_ERROR: 'Something went wrong on our side. Try again.',
     'flow.error.versionUnsupported': 'Flow version is not supported.',
     'flow.error.nodeCount': 'A flow needs 2–64 nodes.',
