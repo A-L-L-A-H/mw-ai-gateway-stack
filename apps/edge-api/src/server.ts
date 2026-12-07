@@ -39,6 +39,28 @@ export async function buildApp(options: AppOptions = {}) {
     bodyLimit: 2 * 1024 * 1024,
   });
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
+  // Request-ID propagation + one structured JSON log line per request.
+  const requestStarts = new WeakMap<object, number>();
+  app.addHook('onRequest', async (request, reply) => {
+    const incoming = request.headers['x-request-id'];
+    const requestId = typeof incoming === 'string' && incoming.length > 0 && incoming.length <= 128 ? incoming : randomUUID();
+    (request as { caloRequestId?: string }).caloRequestId = requestId;
+    requestStarts.set(request, Date.now());
+    reply.header('x-request-id', requestId);
+  });
+  app.addHook('onResponse', async (request, reply) => {
+    if (config.isTest) return;
+    const start = requestStarts.get(request);
+    console.log(JSON.stringify({
+      level: 'info',
+      time: new Date().toISOString(),
+      requestId: (request as { caloRequestId?: string }).caloRequestId,
+      method: request.method,
+      url: request.url,
+      status: reply.statusCode,
+      durationMs: start ? Date.now() - start : null,
+    }));
+  });
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
     const config = request.routeOptions.config as { rawBootstrapBody?: boolean; rawWebhookBody?: boolean } | undefined;
     if (config?.rawBootstrapBody || config?.rawWebhookBody) return done(null, body);
@@ -61,7 +83,8 @@ export async function buildApp(options: AppOptions = {}) {
     const status = typeof typed.statusCode === 'number' && typed.statusCode >= 400 && typed.statusCode < 600 ? typed.statusCode : 500;
     const code = status === 400 ? 'VALIDATION_ERROR' : status === 404 ? 'FLOW_NOT_FOUND' : status === 429 ? 'RATE_LIMITED' : 'INTERNAL_ERROR';
     const message = status === 500 || status === 404 ? genericMessage(code) : stripInternal(typed.message);
-    const envelope = buildErrorEnvelope({ code, message, messageKey: `error.${code.toLowerCase()}`, requestId: randomUUID() });
+    const reqId = (request as { caloRequestId?: string }).caloRequestId ?? randomUUID();
+    const envelope = buildErrorEnvelope({ code, message, messageKey: `error.${code.toLowerCase()}`, requestId: reqId });
     return reply.code(status).send(envelope);
   });
 
@@ -88,7 +111,7 @@ export async function buildApp(options: AppOptions = {}) {
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Calo-Stream-Billing', 'X-Calo-Playground-Token', 'X-Bootstrap-Signature', 'X-Webhook-Signature'],
-    exposedHeaders: ['X-Calo-Billing'],
+    exposedHeaders: ['X-Calo-Billing', 'X-Request-Id'],
     strictPreflight: false,
   });
 

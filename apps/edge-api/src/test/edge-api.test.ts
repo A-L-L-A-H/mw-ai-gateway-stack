@@ -139,6 +139,17 @@ describe('authentication and crypto', () => {
     await h.close();
   });
 
+  test('propagates an incoming x-request-id onto the response', async () => {
+    const h = await harness();
+    const res = await h.app.inject({ method: 'GET', url: '/health', headers: { 'x-request-id': 'req-abc-123' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['x-request-id']).toBe('req-abc-123');
+    // No incoming id -> a generated one is returned.
+    const gen = await h.app.inject({ method: 'GET', url: '/health' });
+    expect(typeof gen.headers['x-request-id']).toBe('string');
+    await h.close();
+  });
+
   test('billing-scoped API key cannot call chat completions', async () => {
     const h = await harness();
     const { cookie } = await h.register();
