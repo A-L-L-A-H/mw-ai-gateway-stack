@@ -39,6 +39,7 @@ export function openDatabase(path: string): Db {
       key_hash TEXT NOT NULL UNIQUE,
       display_last4 TEXT NOT NULL,
       banned INTEGER NOT NULL DEFAULT 0,
+      scope TEXT NOT NULL DEFAULT 'full',
       created_at TEXT NOT NULL,
       last_used_at TEXT,
       revoked_at TEXT
@@ -131,7 +132,15 @@ export function openDatabase(path: string): Db {
       checked_at TEXT NOT NULL
     );
   `);
+  migrate(db);
   return db;
+}
+
+/** Additive migrations for databases created before a column existed. */
+function migrate(db: Db): void {
+  const hasColumn = (table: string, column: string): boolean =>
+    (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+  if (!hasColumn('api_keys', 'scope')) db.run("ALTER TABLE api_keys ADD COLUMN scope TEXT NOT NULL DEFAULT 'full'");
 }
 
 export function newId(): string {

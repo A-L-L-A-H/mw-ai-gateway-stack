@@ -25,6 +25,7 @@ export const ApiKeySummarySchema = Type.Object({
 
 export const ApiKeyCreateSchema = Type.Object({
   label: Type.String({ minLength: 1, maxLength: 64 }),
+  scope: Type.Optional(Type.Union([Type.Literal('full'), Type.Literal('chat'), Type.Literal('billing')])),
 }, { additionalProperties: false });
 
 export const TopupRequestSchema = Type.Object({

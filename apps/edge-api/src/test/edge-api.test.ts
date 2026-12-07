@@ -139,6 +139,23 @@ describe('authentication and crypto', () => {
     await h.close();
   });
 
+  test('billing-scoped API key cannot call chat completions', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const billingKey = await h.app.inject({ method: 'POST', url: '/api/keys', headers: { cookie }, payload: { label: 'bill', scope: 'billing' } });
+    expect(billingKey.statusCode).toBe(200);
+    expect(billingKey.json().scope).toBe('billing');
+    const raw = billingKey.json().key as string;
+    const call = await h.app.inject({
+      method: 'POST', url: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${raw}` },
+      payload: { model: 'calo-tuyul', messages: [{ role: 'user', content: 'hi' }] },
+    });
+    expect(call.statusCode).toBe(403);
+    expect(call.json().error.code).toBe('AUTH_FORBIDDEN');
+    await h.close();
+  });
+
   test('bootstrap returns 404 when disabled and is single-use with HMAC when enabled', async () => {
     const disabled = await harness();
     expect((await disabled.app.inject({ method: 'POST', url: '/api/auth/bootstrap', headers: { 'content-type': 'application/json' }, payload: '{}' })).statusCode).toBe(404);

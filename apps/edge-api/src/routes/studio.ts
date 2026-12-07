@@ -28,23 +28,24 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
 
   app.get('/api/keys', async (request) => {
     const claims = await requireUser(request, db, config);
-    return db.prepare(`SELECT id, label, prefix, display_last4, created_at, last_used_at, revoked_at, banned FROM api_keys WHERE user_id = ? ORDER BY created_at DESC`)
+    return db.prepare(`SELECT id, label, prefix, display_last4, scope, created_at, last_used_at, revoked_at, banned FROM api_keys WHERE user_id = ? ORDER BY created_at DESC`)
       .all(claims.sub);
   });
 
   app.post('/api/keys', { schema: { body: ApiKeyCreateSchema } }, async (request) => {
     const claims = await requireUser(request, db, config);
-    const body = request.body as { label: string };
+    const body = request.body as { label: string; scope?: string };
+    const scope = body.scope === 'chat' || body.scope === 'billing' ? body.scope : 'full';
     const count = (db.prepare('SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ? AND revoked_at IS NULL').get(claims.sub) as { n: number }).n;
     const limits: Record<string, number> = { PENGANGGURAN: 1, HUSTLER: 3, SULTAN: 10, SINDIKAT: 50 };
     const user = db.prepare('SELECT tier FROM users WHERE id = ?').get(claims.sub) as { tier: string };
     if (count >= (limits[user.tier] ?? 1)) fail(409, 'VALIDATION_ERROR', 'API key limit reached');
     const generated = newApiKey();
     const id = newId();
-    db.prepare(`INSERT INTO api_keys (id, user_id, label, prefix, key_hash, display_last4, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, claims.sub, body.label, generated.prefix, generated.hash, generated.last4, nowIso());
-    return { id, label: body.label, key: generated.raw, displayLast4: generated.last4 };
+    db.prepare(`INSERT INTO api_keys (id, user_id, label, prefix, key_hash, display_last4, scope, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, claims.sub, body.label, generated.prefix, generated.hash, generated.last4, scope, nowIso());
+    return { id, label: body.label, key: generated.raw, displayLast4: generated.last4, scope };
   });
 
   app.delete('/api/keys/:id', async (request) => {

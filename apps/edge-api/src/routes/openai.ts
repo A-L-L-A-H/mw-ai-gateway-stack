@@ -60,9 +60,10 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
         fail(401, 'AUTH_UNAUTHORIZED', 'Invalid playground token');
       }
     } else if (rawKey) {
-      const key = db.prepare('SELECT id, user_id, banned, revoked_at FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
-        { id: string; user_id: string; banned: number; revoked_at: string | null } | undefined;
+      const key = db.prepare('SELECT id, user_id, banned, revoked_at, scope FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
+        { id: string; user_id: string; banned: number; revoked_at: string | null; scope: string } | undefined;
       if (!key || key.banned || key.revoked_at) fail(401, 'AUTH_INVALID_KEY', 'Invalid API key');
+      if (key.scope === 'billing') fail(403, 'AUTH_FORBIDDEN', 'This key scope cannot call chat completions');
       keyId = key.id;
       userId = key.user_id;
       db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(new Date().toISOString(), key.id);
