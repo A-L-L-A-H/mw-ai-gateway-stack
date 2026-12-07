@@ -1165,10 +1165,19 @@ describe('mw-pay client', () => {
           url: req.url,
           auth: req.headers.get('authorization'),
           idempotency: req.headers.get('idempotency-key'),
-          body: await req.json(),
+          body: req.headers.get('content-type')?.includes('application/json') ? await req.json() : null,
         });
         if (req.url.endsWith('/v1/payment-intents')) {
           return Response.json({ id: 'pi-1', status: 'requires_action', amountMinor: '25000000000', checkoutUrl: 'https://pay.test/checkout/pi-1', replayed: false });
+        }
+        if (req.url.endsWith('/v1/holds')) {
+          return Response.json({ id: 'hold-1', customerId: 'cus-1', amountMinor: '1000', status: 'HELD', replayed: false });
+        }
+        if (req.url.endsWith('/v1/holds/hold-1/capture')) {
+          return Response.json({ holdId: 'hold-1', status: 'CAPTURED', cashMinor: '500', promoMinor: '0', overdrawn: false, replayed: false, journalId: 'j-1' });
+        }
+        if (req.url.endsWith('/v1/holds/hold-1/void')) {
+          return Response.json({ holdId: 'hold-1', status: 'VOID', replayed: false });
         }
         return Response.json({ error: 'not found' }, { status: 404 });
       },
@@ -1182,6 +1191,16 @@ describe('mw-pay client', () => {
       // Amounts travel as decimal strings, never JSON numbers.
       expect((seen[0]?.body as { amountMinor: unknown }).amountMinor).toBe('25000000000');
 
+      // INV-04: hold mutations carry an Idempotency-Key of at least 8 characters.
+      await client.createHold({ customerId: 'cus-1', requestId: 'req-1', amountMinor: 1_000n });
+      await client.captureHold('hold-1', { actualMinor: 500n });
+      await client.voidHold('hold-1');
+      for (const call of seen.filter((s) => s.url.includes('/v1/holds'))) {
+        expect(call.idempotency).not.toBeNull();
+        expect((call.idempotency ?? '').length).toBeGreaterThanOrEqual(8);
+      }
+      expect(seen.find((s) => s.url.endsWith('/v1/holds'))?.idempotency).toBe('hold:req-1');
+
       let thrown: unknown;
       try {
         await client.ensureCustomer('user-1');
@@ -1190,11 +1209,61 @@ describe('mw-pay client', () => {
       }
       expect(thrown).toBeInstanceOf(Error);
       const status = (thrown as { status: number }).status;
-      const body = (thrown as { envelope: { error: { code: string } } }).envelope;
-      expect(status).toBe(404);
-      expect(body.error.code).toBe('MW_PAY_ERROR');
+      const envelope = (thrown as { envelope: { error: { code: string; message: string } } }).envelope;
+      // INV-05: mw-pay 404 never becomes a CALO 404.
+      expect(status).toBe(502);
+      expect(envelope.error.code).toBe('MW_PAY_ERROR');
+      expect(envelope.error.message).toContain('404');
+      // INV-03: the upstream body is not echoed.
+      expect(envelope.error.message).not.toContain('not found');
     } finally {
       upstream.stop();
+    }
+  }, 30_000);
+
+  test('maps transport failure to UPSTREAM_UNAVAILABLE without the cause message', async () => {
+    const { MwPayClient } = await import('../lib/mw-pay.ts');
+    const probe = Bun.serve({ port: 0, fetch: () => new Response('ok') });
+    const deadPort = probe.port;
+    probe.stop(true);
+    const client = new MwPayClient({ ...BASE, mwPayBaseUrl: `http://127.0.0.1:${deadPort}`, mwPayToken: 'svc-token' });
+    let thrown: unknown;
+    try {
+      await client.getBalance('cus-1');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const status = (thrown as { status: number }).status;
+    const envelope = (thrown as { envelope: { error: { code: string; message: string } } }).envelope;
+    expect(status).toBe(502);
+    expect(envelope.error.code).toBe('UPSTREAM_UNAVAILABLE');
+    // INV-06: no cause text (ECONNREFUSED, hostname, port) leaks into the message.
+    expect(envelope.error.message).not.toMatch(/ECONNREFUSED|ECONN|127\.0\.0\.1|refused/i);
+  }, 30_000);
+
+  test('maps a hung mw-pay to UPSTREAM_TIMEOUT with status 504', async () => {
+    const { MwPayClient } = await import('../lib/mw-pay.ts');
+    const hanging = Bun.serve({
+      port: 0,
+      fetch: () => new Promise<Response>(() => {}), // never resolves: the client abort must fire
+    });
+    const client = new MwPayClient({ ...BASE, mwPayBaseUrl: `http://127.0.0.1:${hanging.port}`, mwPayToken: 'svc-token' }, 50);
+    try {
+      let thrown: unknown;
+      try {
+        await client.getBalance('cus-1');
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      const status = (thrown as { status: number }).status;
+      const envelope = (thrown as { envelope: { error: { code: string; message: string } } }).envelope;
+      expect(status).toBe(504);
+      expect(envelope.error.code).toBe('UPSTREAM_TIMEOUT');
+      expect(envelope.error.message).not.toMatch(/TimeoutError|AbortError|abort/i);
+    } finally {
+      hanging.stop(true);
     }
   }, 30_000);
 
@@ -1205,5 +1274,8 @@ describe('mw-pay client', () => {
     expect(MwPayClient.verifySignature(payload, signature, 'hook-secret')).toBe(true);
     expect(MwPayClient.verifySignature(payload, signature, 'wrong-secret')).toBe(false);
     expect(MwPayClient.verifySignature(payload, '0'.repeat(64), 'hook-secret')).toBe(false);
+    // Different-length signatures are rejected before any comparison (safeEqualHex).
+    expect(MwPayClient.verifySignature(payload, signature.slice(0, 32), 'hook-secret')).toBe(false);
+    expect(MwPayClient.verifySignature(payload, `${signature}ff`, 'hook-secret')).toBe(false);
   });
 });

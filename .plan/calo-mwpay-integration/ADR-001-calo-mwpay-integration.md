@@ -18,7 +18,7 @@ An earlier draft of the CALO-side client was written from memory of the mw-pay A
 2. **Amounts travel as decimal strings.** `amountMinor` is `bigint` in TypeScript and a string on the wire. Never a JSON number — JSON numbers cannot hold micro-IDR exactly.
 3. **Every mutation carries an `Idempotency-Key`** of at least 8 characters; mw-pay rejects shorter keys with 400.
 4. **`app_id` and `tenant_id` never appear in a request body.** They are bound to the bearer credential server-side.
-5. **mw-pay failure surfaces as `MW_PAY_ERROR`** in the CALO error envelope, with the upstream status code and a generic message. The upstream response body is not echoed — it can carry vendor identifiers, SQL, or internals.
+5. **mw-pay failure surfaces as `MW_PAY_ERROR`** in the CALO error envelope with a generic message and CALO status 502; the upstream status appears in the message text only. Transport failure maps to `UPSTREAM_UNAVAILABLE` (502), timeout to `UPSTREAM_TIMEOUT` (504). The upstream response body and transport error text are never echoed — they can carry vendor identifiers, SQL, or internals.
 6. **The webhook signature check matches mw-pay's scheme**: `sha256(payload + secret)`, compared in constant time.
 7. **mw-pay is not yet wired into the CALO request path.** The client and its configuration exist; the wallet migration is a separate wave. Until mw-pay is the writer of record, CALO keeps its local wallet. The two must never credit the same event.
 

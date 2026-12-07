@@ -25,7 +25,6 @@
     "taskos_project": "calo-mwpay-integration",
     "orm_project_code": "calo-mwpay-integration"
   },
-  "documents": [],
   "waves": [
     {
       "id": "W0",

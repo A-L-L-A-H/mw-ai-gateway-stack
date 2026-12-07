@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-mwpay-integration:W0/T02",
+  "code": "T02",
+  "parent_proof_hashes": [
+    "3610c4517e23ab88d0d1911714fa8c05a3825cb11bfc60d7174f743eb9ab2777"
+  ],
+  "commands": [
+    {
+      "cmd": "bun run typecheck",
+      "exit_code": 0,
+      "duration_ms": 3648,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\n"
+    },
+    {
+      "cmd": "bun run test",
+      "exit_code": 0,
+      "duration_ms": 19285,
+      "stdout_sha256": "697a9e9f4e65ecd059f1594759ef2e13a88b9aa3f7bbd8a35d555a1530ae8cf4",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "bun test v1.4.5 (a7733435c)\n\n RUN  v5.1.2 Z:/RZ/repository/ecosystem/A-L-L-A-H/mw-ai-gateway-stack/apps/studio-web\n\n\n Test Files  5 passed (5)\n      Tests  19 passed (19)\n   Start at  00:02:05\n   Duration  2.81s (environment 65%, import 23%, tests 9%, transform 1%, worker 1%)\n\n\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/calo-mwpay-integration/.leases.local.json",
+    ".plan/calo-mwpay-integration/manifest.json",
+    ".plan/calo-mwpay-integration/specs/W0.md",
+    ".plan/calo-mwpay-integration/waves/W0.json",
+    "apps/edge-api/src/lib/mw-pay.ts",
+    "apps/edge-api/src/test/edge-api.test.ts",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/memory/episodes.jsonl"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "verifySignature compares with safeEqualHex and returns false for a signature of a different length",
+      "satisfied": true
+    },
+    {
+      "criterion": "fetch rejection surfaces as UPSTREAM_UNAVAILABLE (502) and timeout as UPSTREAM_TIMEOUT (504), neither carrying the cause message",
+      "satisfied": true
+    },
+    {
+      "criterion": "non-2xx mw-pay responses surface as MW_PAY_ERROR with CALO status 502",
+      "satisfied": true
+    },
+    {
+      "criterion": "createHold, captureHold and voidHold send an Idempotency-Key of at least 8 characters",
+      "satisfied": true
+    },
+    {
+      "criterion": "manifest.json contains a single documents key",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "deep",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-07T17:02:08.959Z",
+  "envelope_sha256": "0a2095e1d8fcb242edcd8c7307aa5c00de37281f8929a00695848a02773ff9ca"
+}
