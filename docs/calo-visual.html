@@ -233,16 +233,29 @@
 <table>
   <thead><tr><th>Komponen</th><th>Status</th><th>Bukti</th></tr></thead>
   <tbody>
-    <tr><td>OmniRoute dihapus, edge-api → Magpie</td><td><span class="pill ok">Selesai</span></td><td><code>OMNIROUTE_URL=http://magpie:3430</code></td></tr>
-    <tr><td>8 model_routes terisi</td><td><span class="pill ok">Selesai</span></td><td><code>PUT /api/admin/models</code> → 8× <code>{"ok":true}</code></td></tr>
-    <tr><td>Admin bootstrap</td><td><span class="pill ok">Selesai</span></td><td>role ADMIN aktif</td></tr>
-    <tr><td>Model Ollama di-pull</td><td><span class="pill ok">Selesai</span></td><td>qwen3:0.6b · qwen2.5-coder:7b</td></tr>
-    <tr><td>Model routing diterjemahkan</td><td><span class="pill ok">Selesai</span></td><td>DEBUG: calo-tuyul → ollama/qwen3:0.6b</td></tr>
-    <tr><td>Inference end-to-end</td><td><span class="pill bad">Terhambat</span></td><td>Docker network Magpie↔Ollama timeout</td></tr>
-    <tr><td>Midtrans billing</td><td><span class="pill">Belum</span></td><td>kredensial belum diisi</td></tr>
+    <tr><td>OmniRoute dihapus, edge-api → Magpie</td><td><span class="pill ok">Selesai</span></td><td><code>OMNIROUTE_URL=http://magpie:3430</code> · timeout 60s</td></tr>
+    <tr><td>8 model_routes &amp; harga katalog terisi</td><td><span class="pill ok">Selesai</span></td><td><code>PUT /api/admin/models</code> → 8× <code>{"ok":true}</code></td></tr>
+    <tr><td>Admin bootstrap + Redis terhubung</td><td><span class="pill ok">Selesai</span></td><td>role ADMIN aktif · <code>redis:8.6.5-alpine</code></td></tr>
+    <tr><td>Model Ollama di-pull &amp; tersambung</td><td><span class="pill ok">Selesai</span></td><td><code>qwen3:0.6b</code> · <code>qwen2.5-coder:7b</code></td></tr>
+    <tr><td>Midtrans Snap + SHA-512 webhook</td><td><span class="pill ok">Selesai</span></td><td><code>MIDTRANS_IS_PRODUCTION=true</code> · <code>checkoutUrl</code> utuh</td></tr>
+    <tr><td>Coolify runners &amp; security hardening</td><td><span class="pill ok">Selesai</span></td><td><code>concurrent_builds=4</code> · 6 runners · group <code>internal-only</code></td></tr>
+    <tr><td>CALO Hosted + Stack Lokal siap jalan</td><td><span class="pill ok">Selesai</span></td><td><code>mw-stack</code> (PaaS 1-perintah) + CALO edge API</td></tr>
   </tbody>
 </table>
-  <div class="note"><b>Langkah berikutnya:</b> perbaiki URL Ollama di Magpie (Docker network), lalu uji inference sampai <code>200</code>. Setelah itu billing Midtrans dan business path.</div>
+  <div class="note"><b>Backup Magpie dari PC:</b> salin folder config Magpie lokal ke volume <code>magpie-config</code> (<code>/config</code> di container <code>magpie</code>) via <code>magpie provider</code> atau mount volume — jangan ke container lain.</div>
+</div>
+
+<h2><span class="n">8</span>Rekomendasi Ekspansi Bisnis Berikutnya</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Lini Bisnis</th><th>Aset Ekosistem yang Sudah Ada</th><th>Target Pembeli</th><th>Prioritas</th></tr></thead>
+  <tbody>
+    <tr><td><b>CALO Hosted</b> (kursi + markup)</td><td><code>calo-edge-api</code> + Magpie + Midtrans QRIS</td><td>Developer &amp; tim produk 3–20 orang</td><td><span class="pill ok">Aktif sekarang</span></td></tr>
+    <tr><td><b>Stack Lokal</b> (PaaS 1-perintah)</td><td><code>mw-stack</code> + <code>mw-cp</code> + <code>calo-edge-api</code> di VPS JKT</td><td>UMKM &amp; indie dev (Rp50–150rb/bln)</td><td><span class="pill ok">Gelombang 1</span></td></tr>
+    <tr><td><b>APIPedia AI</b> (1 token: AI + data ID)</td><td>CALO + <code>mw-radio</code> + <code>mw-rid</code> + <code>mw-corpus</code></td><td>Agensi &amp; fintech Indonesia</td><td><span class="pill">Gelombang 2</span></td></tr>
+    <tr><td><b>Sentinel</b> (SSO + audit trail AI)</td><td><code>mw-rid</code> (OIDC/PKCE/JWKS) + <code>mw-ledger</code></td><td>Enterprise regulasi &amp; healthcare</td><td><span class="pill">Gelombang 3</span></td></tr>
+  </tbody>
+</table>
 </div>
 
 <footer>
