@@ -214,6 +214,11 @@ function stripValue<T>(value: T): T {
     const output: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       if (VENDOR_HEADER.test(key) || ['system_fingerprint', 'service_tier', 'provider', 'vendor', 'upstream', 'backend', 'engine'].includes(key)) continue;
+      // Preserve Midtrans Snap redirect URLs; VENDOR_TEXT replaces generic URLs with 'CALO'.
+      if (key === 'checkoutUrl' && typeof item === 'string' && /^https:\/\/app(?:\.sandbox)?\.midtrans\.com\/\S+$/.test(item)) {
+        output[key] = item;
+        continue;
+      }
       output[key] = stripValue(item);
     }
     return output as T;

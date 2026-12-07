@@ -256,6 +256,30 @@ describe('billing and webhooks', () => {
     await h.close();
   });
 
+  test('topup preserves Midtrans Snap checkoutUrl across onSend vendor-strip', async () => {
+    const h = await harness({ midtransServerKey: 'server-key', midtransIsProduction: true });
+    const { cookie } = await h.register();
+    const origFetch = globalThis.fetch;
+    const expectedUrl = 'https://app.midtrans.com/snap/v4/redirection/snap-tok-123';
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === 'https://app.midtrans.com/snap/v1/transactions') {
+        return new Response(JSON.stringify({ token: 'snap-tok-123', redirect_url: expectedUrl }), {
+          status: 201, headers: { 'content-type': 'application/json' },
+        });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const top = await h.app.inject({ method: 'POST', url: '/api/billing/topup', headers: { cookie }, payload: { amountIdr: 15_000, method: 'qris' } });
+      expect(top.statusCode).toBe(200);
+      expect(top.json().checkoutUrl).toBe(expectedUrl);
+    } finally {
+      globalThis.fetch = origFetch;
+      await h.close();
+    }
+  });
+
   test('sandbox confirm route exists only outside production with flag enabled', async () => {
     const dev = await harness();
     expect((await dev.app.inject({ method: 'POST', url: '/api/billing/sandbox/confirm', payload: {} })).statusCode).not.toBe(404);
