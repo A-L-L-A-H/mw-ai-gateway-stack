@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { AppConfig } from '../config.ts';
-import { sha256 } from '../security.ts';
+import { safeEqualHex } from '../security.ts';
 
 export interface MidtransSnapTokenResponse {
   token: string;
@@ -37,13 +38,35 @@ export async function createMidtransSnapToken(
     amountIdr: number;
     customerEmail: string;
     customerName?: string;
+    /** Optional explicit channel list; omit to let Snap Preferences decide. */
+    enabledPayments?: string[];
   }
 ): Promise<MidtransSnapTokenResponse> {
-  if (!config.midtransClientKey || !config.midtransServerKey) {
-    throw new Error('Midtrans credentials not configured');
+  // Snap creation only needs the Server Key; the Client Key is used by Snap.js in the browser.
+  if (!config.midtransServerKey) {
+    throw new Error('Midtrans server key not configured');
   }
 
   const base = getMidtransBase(config);
+  const body: Record<string, unknown> = {
+    transaction_details: {
+      order_id: params.orderId,
+      gross_amount: params.amountIdr,
+    },
+    customer_details: {
+      email: params.customerEmail,
+      first_name: params.customerName ?? 'CALO User',
+    },
+    callbacks: {
+      finish: 'https://calo.e-isp.id/#/billing',
+      error: 'https://calo.e-isp.id/#/billing?status=error',
+      pending: 'https://calo.e-isp.id/#/billing?status=pending',
+    },
+  };
+  // The Studio is a hash router; explicit callbacks avoid Midtrans redirecting to a 404 path.
+  if (params.enabledPayments && params.enabledPayments.length > 0) {
+    body.enabled_payments = params.enabledPayments;
+  }
   const response = await fetch(`${base}/transactions`, {
     method: 'POST',
     headers: {
@@ -51,22 +74,7 @@ export async function createMidtransSnapToken(
       'Authorization': getAuthHeader(config),
       'Accept': 'application/json',
     },
-    body: JSON.stringify({
-      transaction_details: {
-        order_id: params.orderId,
-        gross_amount: params.amountIdr,
-      },
-      customer_details: {
-        email: params.customerEmail,
-        first_name: params.customerName ?? 'CALO User',
-      },
-      enabled_payments: ['qris', 'gopay', 'shopeepay', 'dana', 'ovo', 'bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'cimb_va', 'permata_va', 'other_va'],
-      callbacks: {
-        finish: `${new URL('/billing', 'https://calo.e-isp.id').href}`,
-        error: `${new URL('/billing', 'https://calo.e-isp.id').href}?status=error`,
-        pending: `${new URL('/billing', 'https://calo.e-isp.id').href}?status=pending`,
-      },
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok) {
@@ -78,13 +86,18 @@ export async function createMidtransSnapToken(
   return data;
 }
 
+/**
+ * Midtrans notification signature (28 Oct 2026 spec):
+ * SHA512(order_id + status_code + gross_amount + Signature Secret Key).
+ * The Signature Secret Key is separate from the Server Key used for API calls.
+ */
 export function verifyMidtransSignature(
   payload: MidtransChargeResponse,
-  serverKey: string
+  signatureSecretKey: string
 ): boolean {
-  const signatureString = payload.order_id + payload.status_code + payload.gross_amount + serverKey;
-  const expectedSignature = sha256(signatureString);
-  return expectedSignature === payload.signature_key;
+  const signatureString = payload.order_id + payload.status_code + payload.gross_amount + signatureSecretKey;
+  const expectedSignature = createHash('sha512').update(signatureString).digest('hex');
+  return safeEqualHex(expectedSignature, payload.signature_key ?? '');
 }
 
 export function isSuccessfulPayment(payload: MidtransChargeResponse): boolean {

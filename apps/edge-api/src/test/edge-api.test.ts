@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { buildApp } from '../server.ts';
 import { openDatabase } from '../db.ts';
 import type { AppConfig } from '../config.ts';
@@ -26,6 +26,7 @@ const BASE: AppConfig = {
   engineMaxRetries: 0,
   midtransClientKey: null,
   midtransServerKey: null,
+  midtransSignatureKey: null,
   midtransIsProduction: false,
   publicBaseUrl: 'http://localhost:4000',
   engineHealthWebhookUrl: null,
@@ -218,6 +219,39 @@ describe('billing and webhooks', () => {
     expect(replay.json().duplicate).toBe(true);
     const ledger = (await h.app.inject({ method: 'GET', url: '/api/billing/ledger', headers: { cookie } })).json();
     expect(ledger.balance_micro_idr).toBe(15_000_000_000);
+    expect(ledger.entries.filter((e: { type: string }) => e.type === 'topup')).toHaveLength(1);
+    await h.close();
+  });
+
+  test('Midtrans webhook verifies SHA-512 Signature Secret Key and credits once', async () => {
+    // Only the signature key is set: topup must not call the real Snap API in tests.
+    const h = await harness({ midtransSignatureKey: 'sig-secret', publicBaseUrl: 'http://localhost:4000' });
+    const { cookie } = await h.register();
+    const top = await h.app.inject({ method: 'POST', url: '/api/billing/topup', headers: { cookie }, payload: { amountIdr: 15_000, method: 'qris' } });
+    expect(top.statusCode).toBe(200);
+    const invoiceId = top.json().invoiceId as string;
+    // Snap was not reachable in tests: mark the invoice as Midtrans-originated.
+    h.db.prepare("UPDATE topup_events SET provider = 'midtrans' WHERE id = ?").run(invoiceId);
+    const payload = {
+      order_id: invoiceId, status_code: '200', gross_amount: '15000.00',
+      transaction_id: 'tx-1', transaction_status: 'settlement', fraud_status: 'accept',
+    };
+    const sign = (secret: string) => createHash('sha512')
+      .update(payload.order_id + payload.status_code + payload.gross_amount + secret).digest('hex');
+    const rejected = await h.app.inject({
+      method: 'POST', url: '/api/billing/webhook/midtrans',
+      headers: { 'content-type': 'application/json' },
+      payload: { ...payload, signature_key: sign('wrong-secret') },
+    });
+    expect(rejected.statusCode).toBe(400);
+    const accepted = await h.app.inject({
+      method: 'POST', url: '/api/billing/webhook/midtrans',
+      headers: { 'content-type': 'application/json' },
+      payload: { ...payload, signature_key: sign('sig-secret') },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().status).toBe('PAID');
+    const ledger = (await h.app.inject({ method: 'GET', url: '/api/billing/ledger', headers: { cookie } })).json();
     expect(ledger.entries.filter((e: { type: string }) => e.type === 'topup')).toHaveLength(1);
     await h.close();
   });
