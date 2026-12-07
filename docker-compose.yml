@@ -5,57 +5,13 @@ networks:
     driver: bridge
 
 volumes:
-  omniroute-data:
-  omniroute-redis-data:
   magpie-config:
   freellmapi-data:
   ollama-data:
   calo-edge-data:
+  redis-data:
 
 services:
-  omniroute:
-    image: diegosouzapw/omniroute:latest
-    restart: unless-stopped
-    stop_grace_period: 40s
-    expose:
-      - '20128'
-    environment:
-      PORT: 20128
-      DATA_DIR: /app/data
-      REDIS_URL: redis://omniroute-redis:6379
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
-      API_KEY_SECRET: ${API_KEY_SECRET:?API_KEY_SECRET required}
-      APP_BIND_HOST: 0.0.0.0
-      REQUIRE_API_KEY: 'true'
-      OMNIROUTE_MEMORY_MB: 2048
-    volumes:
-      - omniroute-data:/app/data
-    depends_on:
-      omniroute-redis:
-        condition: service_healthy
-    healthcheck:
-      test: ['CMD', 'node', 'healthcheck.mjs']
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-    networks:
-      - ai-gateway-net
-
-  omniroute-redis:
-    image: redis:8.6.5-alpine
-    restart: unless-stopped
-    command: redis-server --save 60 1 --loglevel warning
-    volumes:
-      - omniroute-redis-data:/data
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    networks:
-      - ai-gateway-net
-
   magpie:
     image: ghcr.io/yetone/magpie:latest
     restart: unless-stopped
@@ -66,6 +22,12 @@ services:
       - magpie-config:/config
     networks:
       - ai-gateway-net
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3430/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   freellmapi:
     image: ghcr.io/tashfeenahmed/freellmapi:latest
@@ -78,16 +40,43 @@ services:
       - freellmapi-data:/app/server/data
     networks:
       - ai-gateway-net
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_HOST: 0.0.0.0:11434
     volumes:
       - ollama-data:/root/.ollama
     networks:
       - ai-gateway-net
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  redis:
+    image: redis:8.6.5-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis-data:/data
+    networks:
+      - ai-gateway-net
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   calo-edge-api:
     build:
@@ -101,12 +90,12 @@ services:
       PORT: 4000
       DB_PATH: /app/data/calo.sqlite
       DATABASE_PATH: /app/data/calo.sqlite
-      REDIS_URL: redis://omniroute-redis:6379
+      REDIS_URL: redis://magpie-redis:6379
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY required}
       ENGINE_CONFIG_ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
-      OMNIROUTE_URL: http://omniroute:20128
-      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      OMNIROUTE_URL: http://magpie:3430
+      OMNIROUTE_API_KEY: ${MAGPIE_WEB_KEY:-}
       CALO_ADMIN_EMAIL: ${CALO_ADMIN_EMAIL:-}
       CALO_ADMIN_PASSWORD: ${CALO_ADMIN_PASSWORD:-}
       BOOTSTRAP_HMAC_SECRET: ${BOOTSTRAP_HMAC_SECRET:-}
@@ -122,7 +111,9 @@ services:
     volumes:
       - calo-edge-data:/app/data
     depends_on:
-      omniroute-redis:
+      magpie:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]

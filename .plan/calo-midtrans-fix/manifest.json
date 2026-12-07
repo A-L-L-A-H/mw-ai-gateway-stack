@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-midtrans-fix",
+  "title": "CALO Midtrans checkoutUrl fix",
+  "repo": {
+    "org": "local",
+    "name": "repo",
+    "target_branch": "main"
+  },
+  "adr_file": ".plan/calo-midtrans-fix/ADR-001-calo-midtrans-fix.md",
+  "execution_policy": {
+    "max_attempts_per_task": 3,
+    "default_model_tier": "fast",
+    "escalation_chain": [
+      "fast",
+      "standard",
+      "deep",
+      "human"
+    ],
+    "require_clean_scope": true,
+    "auto_commit": false
+  },
+  "projections": {
+    "github_fold_mode": "wave",
+    "taskos_project": "calo-midtrans-fix",
+    "orm_project_code": "calo-midtrans-fix"
+  },
+  "waves": [
+    {
+      "id": "W0",
+      "title": "Wave 0",
+      "wave_file": ".plan/calo-midtrans-fix/waves/W0.json",
+      "depends_on": []
+    },
+    {
+      "id": "W1",
+      "title": "Midtrans checkoutUrl fix",
+      "wave_file": ".plan/calo-midtrans-fix/waves/W1.json",
+      "spec_file": ".plan/calo-midtrans-fix/specs/W1.md",
+      "depends_on": []
+    }
+  ],
+  "documents": []
+}
