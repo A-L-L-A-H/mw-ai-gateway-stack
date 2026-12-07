@@ -679,6 +679,45 @@ describe('privacy, CORS and honest upstream errors', () => {
     expect((versions2.json() as unknown[]).length).toBe(3);
     await h.close();
   });
+
+  test('upstream receives model_routes.primary_route while the public model id stays CALO', async () => {
+    const h = await harness();
+    const { userId, cookie } = await h.register();
+    const key = await h.apiKey(cookie as string);
+    h.db.prepare("UPDATE users SET balance_micro_idr = 100_000_000, tier = 'HUSTLER' WHERE id = ?").run(userId);
+    const seenModels: string[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        const payload = await request.json() as { model: string };
+        seenModels.push(payload.model);
+        return new Response(JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: 'routed' } }],
+          usage: { prompt_tokens: 3, completion_tokens: 2 },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    h.db.prepare('INSERT OR REPLACE INTO engine_config (id, value, updated_at) VALUES (1, ?, ?)')
+      .run(JSON.stringify({ engineBaseUrl: `http://127.0.0.1:${upstream.port}`, timeoutMs: 1000, maxRetries: 0 }), new Date().toISOString());
+    h.db.prepare(`INSERT OR REPLACE INTO model_routes (model_id, enabled, primary_route, fallback_routes_json, retail_input_micro_idr_per_million, retail_output_micro_idr_per_million, cogs_input_micro_idr_per_million, cogs_output_micro_idr_per_million)
+      VALUES ('calo-kilat', 1, 'vendor-secret-model', '[]', 500, 1000, 100, 200)`).run();
+    try {
+      const res = await h.app.inject({
+        method: 'POST', url: '/v1/chat/completions',
+        headers: { authorization: `Bearer ${key}` },
+        payload: { model: 'calo-kilat', messages: [{ role: 'user', content: 'hi' }] },
+      });
+      expect(res.statusCode).toBe(200);
+      // The upstream receives the configured opaque route...
+      expect(seenModels).toEqual(['vendor-secret-model']);
+      // ...while the client only ever sees the public CALO model id.
+      expect(res.json().model).toBe('calo-kilat');
+      expect(res.body).not.toContain('vendor-secret-model');
+    } finally {
+      upstream.stop();
+      await h.close();
+    }
+  }, 30_000);
 });
 
 describe('SSE streaming', () => {

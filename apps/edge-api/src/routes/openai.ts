@@ -83,6 +83,12 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     } catch {
       fail(404, 'FLOW_NOT_FOUND', 'Requested model or flow is unavailable');
     }
+    // Resolve opaque upstream targets from model_routes without changing the
+    // public ModelId used for sanitization, billing and error envelopes.
+    chain = chain.map((item) => {
+      const route = db.prepare('SELECT primary_route FROM model_routes WHERE model_id = ? AND enabled = 1').get(item.modelId) as { primary_route: string } | undefined;
+      return route ? { ...item, upstreamModel: route.primary_route } : item;
+    });
     // Admin can disable a model; a disabled model must not execute on either path.
     const enabled = db.prepare('SELECT enabled FROM model_routes WHERE model_id = ?').get(publicModel) as { enabled: number } | undefined;
     if (enabled?.enabled === 0) fail(404, 'FLOW_NOT_FOUND', 'Requested model or flow is unavailable');
