@@ -51,6 +51,14 @@ export function openDatabase(path: string): Db {
       graph_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS flow_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      flow_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      graph_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_flow_versions_flow ON flow_versions(flow_id, id);
     CREATE TABLE IF NOT EXISTS topup_events (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),

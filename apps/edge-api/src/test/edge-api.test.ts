@@ -571,6 +571,43 @@ describe('privacy, CORS and honest upstream errors', () => {
     expect(register.statusCode).toBe(200);
     await h.close();
   });
+
+  test('flow versions accumulate on update and rollback restores a prior graph', async () => {
+    const h = await harness();
+    const { cookie } = await h.register();
+    const graph = (modelId: string) => ({
+      version: 1, name: 'v', nodes: [
+        { id: 'trigger', type: 'trigger', label: 'in', config: {} },
+        { id: 'm', type: 'model', label: 'm', config: { modelId } },
+        { id: 'out', type: 'output', label: 'out', config: {} },
+      ], edges: [
+        { id: 'e1', source: 'trigger', target: 'm' },
+        { id: 'e2', source: 'm', target: 'out' },
+      ],
+    });
+    const created = await h.app.inject({ method: 'POST', url: '/api/flows', headers: { cookie }, payload: { name: 'v1', graph: graph('calo-tuyul') } });
+    expect(created.statusCode).toBe(200);
+    const flowId = created.json().id as string;
+    const put = await h.app.inject({ method: 'PUT', url: `/api/flows/${flowId}`, headers: { cookie }, payload: { name: 'v2', graph: graph('calo-kilat') } });
+    expect(put.statusCode).toBe(200);
+    const versions = await h.app.inject({ method: 'GET', url: `/api/flows/${flowId}/versions`, headers: { cookie } });
+    expect(versions.statusCode).toBe(200);
+    const list = versions.json() as { id: number; name: string }[];
+    expect(list.length).toBe(2);
+    expect(list[0]?.name).toBe('v2');
+    // Roll back to the first version (v1).
+    const firstVersionId = list[list.length - 1]!.id;
+    const rollback = await h.app.inject({ method: 'POST', url: `/api/flows/${flowId}/versions/${firstVersionId}/rollback`, headers: { cookie } });
+    expect(rollback.statusCode).toBe(200);
+    expect(rollback.json().name).toBe('v1');
+    const after = await h.app.inject({ method: 'GET', url: '/api/flows', headers: { cookie } });
+    const row = (after.json() as { id: string; name: string }[]).find((r) => r.id === flowId)!;
+    expect(row.name).toBe('v1');
+    // Append-only: rollback adds a third version.
+    const versions2 = await h.app.inject({ method: 'GET', url: `/api/flows/${flowId}/versions`, headers: { cookie } });
+    expect((versions2.json() as unknown[]).length).toBe(3);
+    await h.close();
+  });
 });
 
 describe('SSE streaming', () => {

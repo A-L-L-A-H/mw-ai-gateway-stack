@@ -104,7 +104,9 @@ export const id = {
     newFlow: 'Alur baru', saved: 'Alur tersimpan.', loadPreset: 'Muat preset',
     preset1: 'Bot CS Toko Online Anti-Tumbang', preset2: 'Tukang Bedah Coding & Skripsi', preset3: 'Mode Irit Total (Rp 0)',
     edit: 'Ubah', nodeCount: '{count} node', mobileHint: 'Tampilan kartu — tata letak dihitung ulang otomatis.',
-    updated: 'Diperbarui', empty: 'Belum ada alur. Muat salah satu preset untuk mulai.',
+    updated: 'Diperbarui',
+    versions: 'Riwayat versi', rollback: 'Kembalikan', rolledBack: 'Alur dikembalikan.',
+    empty: 'Belum ada alur. Muat salah satu preset untuk mulai.',
   },
   studio: {
     h1: 'Flow Studio', name: 'Nama alur', nodes: 'Node', edges: 'Koneksi',

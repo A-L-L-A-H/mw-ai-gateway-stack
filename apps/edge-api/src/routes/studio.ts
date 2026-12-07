@@ -74,6 +74,8 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
     const alias = `flow-${id.slice(0, 8)}`;
     db.prepare('INSERT INTO flows (id, user_id, name, alias, graph_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, claims.sub, body.name, alias, JSON.stringify(body.graph), nowIso());
+    db.prepare('INSERT INTO flow_versions (flow_id, name, graph_json, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, body.name, JSON.stringify(body.graph), nowIso());
     return { id, name: body.name, alias, nodeCount: body.graph.nodes.length, updatedAt: nowIso() };
   });
 
@@ -86,6 +88,8 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
     const updated = db.prepare('UPDATE flows SET name = ?, graph_json = ?, updated_at = ? WHERE id = ? AND user_id = ?')
       .run(body.name, JSON.stringify(body.graph), nowIso(), id, claims.sub);
     if (updated.changes === 0) fail(404, 'FLOW_NOT_FOUND', 'Flow not found');
+    db.prepare('INSERT INTO flow_versions (flow_id, name, graph_json, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, body.name, JSON.stringify(body.graph), nowIso());
     return { ok: true };
   });
 
@@ -94,6 +98,30 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
     const { id } = request.params as { id: string };
     db.prepare('DELETE FROM flows WHERE id = ? AND user_id = ?').run(id, claims.sub);
     return { ok: true };
+  });
+
+  app.get('/api/flows/:id/versions', async (request) => {
+    const claims = await requireUser(request, db, config);
+    const { id } = request.params as { id: string };
+    const owned = db.prepare('SELECT 1 FROM flows WHERE id = ? AND user_id = ?').get(id, claims.sub);
+    if (!owned) fail(404, 'FLOW_NOT_FOUND', 'Flow not found');
+    return db.prepare('SELECT id, name, created_at FROM flow_versions WHERE flow_id = ? ORDER BY id DESC').all(id);
+  });
+
+  app.post('/api/flows/:id/versions/:versionId/rollback', async (request) => {
+    const claims = await requireUser(request, db, config);
+    const { id, versionId } = request.params as { id: string; versionId: string };
+    const owned = db.prepare('SELECT 1 FROM flows WHERE id = ? AND user_id = ?').get(id, claims.sub);
+    if (!owned) fail(404, 'FLOW_NOT_FOUND', 'Flow not found');
+    const version = db.prepare('SELECT name, graph_json FROM flow_versions WHERE id = ? AND flow_id = ?')
+      .get(Number(versionId), id) as { name: string; graph_json: string } | undefined;
+    if (!version) fail(404, 'FLOW_NOT_FOUND', 'Version not found');
+    db.prepare('UPDATE flows SET name = ?, graph_json = ?, updated_at = ? WHERE id = ?')
+      .run(version.name, version.graph_json, nowIso(), id);
+    // Snapshot the rollback target as a new version so history stays append-only.
+    db.prepare('INSERT INTO flow_versions (flow_id, name, graph_json, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, version.name, version.graph_json, nowIso());
+    return { ok: true, name: version.name };
   });
 
   app.post('/api/flows/current/test', async (request) => {

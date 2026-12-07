@@ -103,6 +103,7 @@ export const en = {
     preset1: 'Anti-Crash Online Store CS Bot', preset2: 'Code & Thesis Surgeon', preset3: 'Zero-Rupiah Thrift Mode',
     edit: 'Edit', nodeCount: '{count} nodes', mobileHint: 'Card view — layout is recalculated automatically.',
     updated: 'Updated',
+    versions: 'Version history', rollback: 'Roll back', rolledBack: 'Flow rolled back.',
     empty: 'No flows yet. Load a preset to begin.',
   },
   studio: {
