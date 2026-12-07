@@ -16,7 +16,7 @@ This release is **0.2.0 — Studio foundation**. The public app and health endpo
 
 Two product areas still need operator integration before they can be sold as complete:
 
-- **Payments:** the API can create pending invoices and accept signed payment webhooks, but there is no payment-gateway checkout adapter or customer checkout URL yet. Do not accept real top-ups through the current billing screen.
+- **Payments:** the API creates pending invoices and, when Midtrans credentials are configured, returns a hosted Snap checkout URL. The Midtrans webhook settles paid invoices automatically; invoices on deployments without Midtrans remain operator-confirmed manually.
 - **Visual flow execution:** flows can be saved, validated, and edited. The current test-run endpoint validates a graph; it does not execute router conditions or a multi-node DAG. Direct model calls and configured fallback chains are separate API behavior.
 
 Routing also needs operator setup: configure the engine key and map each public CALO model to an available engine route before serving real completions. The app does not expose vendor model names in public model IDs.
