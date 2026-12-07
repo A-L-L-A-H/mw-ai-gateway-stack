@@ -30,7 +30,7 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
       .run(id, claims.sub, `inv_${id}`, breakdown.amountIdr, Number(idrToMicro(breakdown.netCreditedIdr)), nowIso());
 
     let checkoutUrl: string | undefined;
-    if (config.midtransClientKey && config.midtransServerKey) {
+    if (config.midtransServerKey) {
       try {
         const user = db.prepare('SELECT email FROM users WHERE id = ?').get(claims.sub) as { email: string } | undefined;
         const snap = await createMidtransSnapToken(config, {
@@ -123,16 +123,18 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
   };
   await app.register(webhookPlugin);
 
-  // Midtrans-specific webhook (signature verified via Midtrans SHA256, not HMAC)
+  // Midtrans-specific webhook (SHA-512 signature, not the HMAC webhook route above).
+  // Before 28 Oct 2026 the Signature Secret Key equalled the Server Key; keep that fallback.
   app.post('/api/billing/webhook/midtrans', async (request) => {
-    if (!config.midtransServerKey) {
+    const signatureKey = config.midtransSignatureKey ?? config.midtransServerKey;
+    if (!signatureKey) {
       throw new HttpError(503, envelope('BILLING_WEBHOOK_INVALID', 'Midtrans not configured'));
     }
     const payload = request.body as MidtransChargeResponse;
     if (!payload.order_id || !payload.signature_key) {
       fail(400, 'BILLING_WEBHOOK_INVALID', 'Invalid Midtrans payload');
     }
-    if (!verifyMidtransSignature(payload, config.midtransServerKey)) {
+    if (!verifyMidtransSignature(payload, signatureKey)) {
       fail(400, 'BILLING_WEBHOOK_INVALID', 'Invalid Midtrans signature');
     }
     const invoiceId = payload.order_id;
