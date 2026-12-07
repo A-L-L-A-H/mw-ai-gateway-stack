@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CALO Visual Blueprint</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121821; --panel2:#182130; --line:#243044;
+    --ink:#e8eef7; --muted:#8b99ad; --dim:#5c6b80;
+    --edge:#3b82f6; --magpie:#60a5fa; --ollama:#fb923c; --free:#a78bfa;
+    --paid:#34d399; --money:#fbbf24; --danger:#f87171; --ok:#22c55e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#16202e,var(--bg) 60%);
+    color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial;padding:0 0 80px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+  header{padding:46px 0 20px;border-bottom:1px solid var(--line);margin-bottom:34px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.5px}
+  h1 span{color:var(--magpie)}
+  .sub{color:var(--muted);margin:0}
+  h2{font-size:20px;margin:46px 0 6px;letter-spacing:-.3px}
+  h2 .n{display:inline-block;background:var(--panel2);border:1px solid var(--line);color:var(--magpie);
+    width:28px;height:28px;line-height:26px;text-align:center;border-radius:8px;font-size:14px;margin-right:10px}
+  .lede{color:var(--muted);margin:4px 0 22px;max-width:820px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .flow{display:flex;flex-direction:column;gap:0}
+  .row{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+  .box{border-radius:12px;padding:12px 16px;border:1px solid var(--line);background:var(--panel2);
+    min-width:150px;text-align:center;position:relative}
+  .box .t{font-weight:650;font-size:14px}
+  .box .s{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .box.edge{border-color:var(--edge);box-shadow:0 0 0 1px var(--edge) inset,0 0 26px -12px var(--edge)}
+  .box.magpie{border-color:var(--magpie);box-shadow:0 0 0 1px var(--magpie) inset,0 0 30px -12px var(--magpie)}
+  .box.ollama{border-color:var(--ollama)} .box.free{border-color:var(--free)} .box.paid{border-color:var(--paid)}
+  .box.client{border-color:#475569} .box.money{border-color:var(--money)}
+  .arrow{color:var(--dim);font-size:22px;line-height:1}
+  .vspace{height:26px;display:flex;justify-content:center;align-items:center;color:var(--dim);font-size:14px;text-align:center;flex-wrap:wrap;gap:6px}
+  .fan{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+  .tag{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+  ol.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:10px}
+  ol.steps li{counter-increment:s;position:relative;padding:12px 14px 12px 48px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;font-size:14px}
+  ol.steps li::before{content:counter(s);position:absolute;left:12px;top:11px;width:24px;height:24px;
+    background:var(--edge);color:#04101f;font-weight:700;border-radius:7px;display:grid;place-items:center;font-size:13px}
+  ol.steps li b{color:var(--magpie)}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .metric .k{color:var(--muted);font-size:12px}
+  .metric .v{font-size:26px;font-weight:750;margin-top:4px;letter-spacing:-.5px}
+  .metric .h{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .chart{display:flex;align-items:flex-end;gap:26px;height:220px;padding:10px 8px 0;margin-top:8px}
+  .barwrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%;justify-content:flex-end}
+  .bar{width:100%;max-width:90px;border-radius:8px 8px 0 0}
+  .bar.retail{background:linear-gradient(180deg,#fbbf24,#b45309)}
+  .bar.cogs{background:linear-gradient(180deg,#f87171,#7f1d1d)}
+  .bar.margin{background:linear-gradient(180deg,#34d399,#065f46)}
+  .barwrap .lbl{font-size:12px;color:var(--muted);text-align:center}
+  .barwrap .val{font-size:13px;font-weight:700}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  td code,.panel code{background:#0e1520;border:1px solid var(--line);padding:1px 6px;border-radius:5px;font-size:12px;color:#9fd0ff}
+  .good{color:var(--ok);font-weight:650}
+  .warn{color:var(--danger);font-weight:650}
+  .pill{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .pill.ok{border-color:var(--ok);color:var(--ok)} .pill.bad{border-color:var(--danger);color:var(--danger)}
+  .hbar{display:grid;gap:14px;margin-top:10px}
+  .hb{display:grid;grid-template-columns:170px 1fr 90px;align-items:center;gap:12px;font-size:13px}
+  .hb .track{height:22px;background:#0e1520;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .hb .fill{height:100%;border-radius:5px}
+  .f1{background:linear-gradient(90deg,#fb923c,#f97316)}
+  .f2{background:linear-gradient(90deg,#60a5fa,#3b82f6)}
+  .f3{background:linear-gradient(90deg,#34d399,#10b981)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;margin-top:14px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .note{border-left:3px solid var(--money);background:linear-gradient(90deg,#1a1508,transparent);padding:12px 16px;border-radius:0 10px 10px 0;margin-top:16px;font-size:13.5px;color:#e7d6a5}
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>CALO — <span>Visual Blueprint</span></h1>
+  <p class="sub">Arsitektur Magpie + FreeLLMAPI + Ollama · flow teknis, bisnis, revenue, dan break-even · 7 Des 2026</p>
+</header>
+
+<h2><span class="n">1</span>Flow Teknis</h2>
+<p class="lede">Klien hanya melihat satu endpoint OpenAI-compatible. Di belakang, <b>Magpie</b> jadi satu-satunya upstream yang dipanggil <code>calo-edge-api</code>, lalu meneruskan ke Ollama (gratis), FreeLLMAPI (free-tier), atau provider berbayar.</p>
+<div class="panel">
+  <div class="flow">
+    <div class="row"><div class="box client"><div class="t">Client / SDK</div><div class="s">Cursor · Cline · Python · curl</div></div></div>
+    <div class="vspace">▼ HTTPS + Bearer calo_live_sk_*</div>
+    <div class="row"><div class="box edge"><div class="t">calo-api.e-isp.id</div><div class="s">Cloudflare TLS · traefik/caddy</div></div></div>
+    <div class="vspace">▼</div>
+    <div class="row"><div class="box edge"><div class="t">calo-edge-api :4000</div><div class="s">auth key · rate limit · wallet · reserve biaya</div></div></div>
+    <div class="vspace">▼ putuskan via <code>model_routes</code></div>
+    <div class="row"><div class="box magpie"><div class="t">Magpie :3430</div><div class="s">SATU upstream · routing + fallback</div></div></div>
+    <div class="vspace">▼ Magpie pilih tujuan</div>
+    <div class="fan">
+      <div class="box ollama"><div class="t">Ollama :11434</div><div class="s">qwen3:0.6b · qwen2.5-coder:7b</div><div class="tag">gratis · lokal</div></div>
+      <div class="box free"><div class="t">FreeLLMAPI :3001</div><div class="s">Groq · Cerebras · GitHub Models…</div><div class="tag">free-tier chain</div></div>
+      <div class="box paid"><div class="t">Provider berbayar</div><div class="s">OpenAI · Anthropic · MiniMax</div><div class="tag">via gateway-key</div></div>
+    </div>
+    <div class="vspace">▼ SSE stream balik · model disamarkan jadi <code>calo-*</code></div>
+    <div class="row"><div class="box edge"><div class="t">calo-edge-api</div><div class="s">catat token + biaya · debit wallet atomic</div></div></div>
+    <div class="vspace">▼</div>
+    <div class="row"><div class="box money"><div class="t">Response + X-MW-Cost-Micros</div><div class="s">klien tidak pernah lihat nama vendor</div></div></div>
+  </div>
+  <div class="note"><b>Privasi:</b> prompt &amp; nama vendor tidak disimpan di DB CALO — hanya metadata (request_id, latency, error_class), retensi 30 hari, opt-in per company.</div>
+</div>
+
+<h2><span class="n">1b</span>Satu Request — 8 Langkah</h2>
+<div class="panel">
+  <ol class="steps">
+    <li><b>Validasi API key</b> — SHA-256 hash dicocokkan ke tabel <code>api_keys</code> (key mentah tidak pernah disimpan).</li>
+    <li><b>Rate limit</b> per key lewat Redis (token bucket).</li>
+    <li><b>Cek saldo / kuota gratis</b> — PENGANGGURAN punya 100k token/hari gratis.</li>
+    <li><b>Reserve biaya</b> (pre-auth) sebelum request dikirim — supaya streaming tidak bisa lari dari budget.</li>
+    <li><b>Resolve model</b> — <code>model_routes</code> memetakan <code>calo-tuyul → ollama/qwen3:0.6b</code>.</li>
+    <li><b>Magpie terima request</b> — pilih upstream + fallback (Ollama → FreeLLMAPI → berbayar).</li>
+    <li><b>SSE stream balik</b> — setiap chunk model-nya diganti jadi <code>calo-*</code>.</li>
+    <li><b>Settle</b> — hitung token aktual, koreksi reserve, tulis <code>wallet_ledger</code> + <code>usage_logs</code>, kembalikan header biaya.</li>
+  </ol>
+</div>
+
+<h2><span class="n">2</span>Flow Bisnis</h2>
+<p class="lede">Dari calon pelanggan sampai langganan berbayar — semua lewat QRIS, tanpa kartu kredit.</p>
+<div class="panel">
+  <div class="flow">
+    <div class="row">
+      <div class="box client"><div class="t">Kunjungi calo.e-isp.id</div></div>
+      <div class="arrow">→</div>
+      <div class="box edge"><div class="t">Daftar / Masuk</div><div class="s">email + password · ID/EN</div></div>
+      <div class="arrow">→</div>
+      <div class="box edge"><div class="t">Terbit API key</div><div class="s">calo_live_sk_* · tier PENGANGGURAN</div></div>
+    </div>
+    <div class="vspace">▼</div>
+    <div class="row">
+      <div class="box magpie"><div class="t">Pilih model / rakit Flow</div><div class="s">preset CS bot · bedah coding · mode irit</div></div>
+      <div class="arrow">→</div>
+      <div class="box edge"><div class="t">Panggil API</div><div class="s">POST /v1/chat/completions</div></div>
+    </div>
+    <div class="vspace">▼ saldo cukup?</div>
+    <div class="row">
+      <div class="box money"><div class="t">Ya → eksekusi</div><div class="s">Magpie route ke upstream</div></div>
+      <div class="box money"><div class="t">Tidak → top-up</div><div class="s">QRIS min Rp10.000 · VA Rp50.000</div></div>
+    </div>
+    <div class="vspace">▼ Midtrans webhook settlement</div>
+    <div class="row">
+      <div class="box paid"><div class="t">Saldo masuk wallet</div><div class="s">idempoten · ditagih per token</div></div>
+      <div class="arrow">→</div>
+      <div class="box edge"><div class="t">Pelanggan lihat sisa kredit</div><div class="s">dashboard · /api/usage</div></div>
+    </div>
+  </div>
+  <div class="note"><b>Admin:</b> login ke Studio → atur <code>model_routes</code> + harga jual → lihat Margin Radar → throttle/cabut key abuse. Semua tanpa deploy.</div>
+</div>
+
+<h2><span class="n">3</span>Flow Revenue</h2>
+<p class="lede">Contoh satu request <code>calo-preman</code> (100k input + 50k output token).</p>
+<div class="panel">
+  <div class="metrics">
+    <div class="metric"><div class="k">Pelanggan top-up</div><div class="v">Rp100.000</div><div class="h">QRIS · MDR 0,7% = Rp700</div></div>
+    <div class="metric"><div class="k">Net kredit masuk</div><div class="v">Rp99.300</div><div class="h">setelah MDR ditanggung CALO</div></div>
+    <div class="metric"><div class="k">Harga jual / request</div><div class="v">Rp500</div><div class="h">Rp2.500/1M in + Rp5.000/1M out</div></div>
+    <div class="metric"><div class="k">COGS / request</div><div class="v">Rp70</div><div class="h">Rp350/1M in + Rp700/1M out</div></div>
+    <div class="metric" style="border-color:var(--ok)"><div class="k">Gross margin</div><div class="v good">Rp430</div><div class="h">86% per request</div></div>
+  </div>
+  <div class="chart">
+    <div class="barwrap"><div class="val">Rp500</div><div class="bar retail" style="height:75%"></div><div class="lbl">Harga jual</div></div>
+    <div class="barwrap"><div class="val">Rp70</div><div class="bar cogs" style="height:10.5%"></div><div class="lbl">COGS upstream</div></div>
+    <div class="barwrap"><div class="val">Rp430</div><div class="bar margin" style="height:64.5%"></div><div class="lbl">Margin (86%)</div></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:#fbbf24"></i>Harga jual (retail)</span>
+    <span><i style="background:#f87171"></i>COGS upstream</span>
+    <span><i style="background:#34d399"></i>Gross margin</span>
+  </div>
+</div>
+
+<h2><span class="n">4</span>Break-Even Point</h2>
+<p class="lede">Biaya tetap diasumsikan Rp500.000/bulan (amortisasi VPS bagian AI). Margin per request Rp430.</p>
+<div class="panel">
+  <div class="metrics">
+    <div class="metric"><div class="k">BEP request / bulan</div><div class="v">≈1.163</div><div class="h">≈ 39 request/hari</div></div>
+    <div class="metric"><div class="k">BEP pelanggan Sultan</div><div class="v">≈7</div><div class="h">tier Rp99.000 · saldo Rp75.000</div></div>
+    <div class="metric"><div class="k">Margin per pelanggan</div><div class="v">≈Rp74.800</div><div class="h">≈174 request calo-preman</div></div>
+  </div>
+  <h3 style="margin:26px 0 4px;font-size:14px;color:var(--muted);font-weight:600">Sensitivitas jika COGS naik (provider menaikkan tarif)</h3>
+  <div class="hbar">
+    <div class="hb"><div>COGS 1× (dasar)</div><div class="track"><div class="fill f3" style="width:58%"></div></div><div>~7 pelanggan</div></div>
+    <div class="hb"><div>COGS 2×</div><div class="track"><div class="fill f2" style="width:70%"></div></div><div>~8 pelanggan</div></div>
+    <div class="hb"><div>COGS 3×</div><div class="track"><div class="fill f1" style="width:86%"></div></div><div>~10 pelanggan</div></div>
+  </div>
+  <div class="note"><b>Kesimpulan:</b> BEP sangat rendah — hanya butuh beberapa pelanggan aktif per bulan untuk menutup biaya VPS. Margin token 60–86%.</div>
+</div>
+
+<h2><span class="n">5</span>Armada Model (8 model CALO)</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Model CALO</th><th>Upstream</th><th>Dipakai untuk</th><th>Akses</th></tr></thead>
+  <tbody>
+    <tr><td><code>calo-tuyul</code></td><td>Ollama · qwen3:0.6b</td><td>routing, spam filter, JSON ekstrak, reply singkat</td><td><span class="pill ok">Gratis</span></td></tr>
+    <tr><td><code>calo-kilat</code></td><td>Ollama · qwen2.5-coder:7b</td><td>autocomplete kode, voice bot</td><td>Semua tier</td></tr>
+    <tr><td><code>calo-santai</code></td><td>Magpie → berbayar</td><td>CS WhatsApp/Telegram, copy sosmed</td><td>Semua tier</td></tr>
+    <tr><td><code>calo-baperan</code></td><td>Magpie → berbayar</td><td>hook &amp; caption TikTok/IG, email marketing</td><td>Semua tier</td></tr>
+    <tr><td><code>calo-nembak</code></td><td>FreeLLMAPI</td><td>eksplorasi ide, drafting kreatif</td><td>Free kuota / Bayar</td></tr>
+    <tr><td><code>calo-preman</code></td><td>Magpie → berbayar</td><td>full-stack codegen, reasoning, dokumen panjang</td><td>Starter &amp; Pro</td></tr>
+    <tr><td><code>calo-sakti</code></td><td>Magpie → berbayar</td><td>invoice, screenshot, tabel, diagram</td><td>Starter &amp; Pro</td></tr>
+    <tr><td><code>calo-orang-dalem</code></td><td>Ollama · qwen3-coder:30b MoE</td><td>penalaran multi-langkah presisi tinggi</td><td>Pro &amp; Syndicate</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="n">6</span>Keuntungan vs OmniRoute</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Aspek</th><th>OmniRoute (lama)</th><th>Magpie + FreeLLMAPI + Ollama (baru)</th></tr></thead>
+  <tbody>
+    <tr><td>Konfigurasi</td><td class="warn">belum pernah diisi → 503</td><td class="good">satu MAGPIE_WEB_KEY</td></tr>
+    <tr><td>Fallback</td><td>kompleks, banyak tabel</td><td class="good">FreeLLMAPI chain otomatis</td></tr>
+    <tr><td>Model lokal</td><td class="warn">tidak ada</td><td class="good">Ollama: qwen3, qwen2.5-coder, qwen3-coder</td></tr>
+    <tr><td>Gratis tier</td><td class="warn">tidak bisa</td><td class="good">Ollama + kuota harian, biaya nol</td></tr>
+    <tr><td>Keandalan</td><td class="warn">satu titik gagal</td><td class="good">3 lapis: Magpie → FreeLLMAPI → Ollama</td></tr>
+    <tr><td>Privasi</td><td>error bisa bocor vendor</td><td class="good">masking tetap berlaku</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2><span class="n">7</span>Status Implementasi (7 Des 2026)</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Komponen</th><th>Status</th><th>Bukti</th></tr></thead>
+  <tbody>
+    <tr><td>OmniRoute dihapus, edge-api → Magpie</td><td><span class="pill ok">Selesai</span></td><td><code>OMNIROUTE_URL=http://magpie:3430</code> · timeout 60s</td></tr>
+    <tr><td>8 model_routes &amp; harga katalog terisi</td><td><span class="pill ok">Selesai</span></td><td><code>PUT /api/admin/models</code> → 8× <code>{"ok":true}</code></td></tr>
+    <tr><td>Admin bootstrap + Redis terhubung</td><td><span class="pill ok">Selesai</span></td><td>role ADMIN aktif · <code>redis:8.6.5-alpine</code></td></tr>
+    <tr><td>Model Ollama di-pull &amp; tersambung</td><td><span class="pill ok">Selesai</span></td><td><code>qwen3:0.6b</code> · <code>qwen2.5-coder:7b</code></td></tr>
+    <tr><td>Midtrans Snap + SHA-512 webhook</td><td><span class="pill ok">Selesai</span></td><td><code>MIDTRANS_IS_PRODUCTION=true</code> · <code>checkoutUrl</code> utuh</td></tr>
+    <tr><td>Coolify runners &amp; security hardening</td><td><span class="pill ok">Selesai</span></td><td><code>concurrent_builds=4</code> · 6 runners · group <code>internal-only</code></td></tr>
+    <tr><td>CALO Hosted + Stack Lokal siap jalan</td><td><span class="pill ok">Selesai</span></td><td><code>mw-stack</code> (PaaS 1-perintah) + CALO edge API</td></tr>
+  </tbody>
+</table>
+  <div class="note"><b>Backup Magpie dari PC:</b> salin folder config Magpie lokal ke volume <code>magpie-config</code> (<code>/config</code> di container <code>magpie</code>) via <code>magpie provider</code> atau mount volume — jangan ke container lain.</div>
+</div>
+
+<h2><span class="n">8</span>Rekomendasi Ekspansi Bisnis Berikutnya</h2>
+<div class="panel">
+<table>
+  <thead><tr><th>Lini Bisnis</th><th>Aset Ekosistem yang Sudah Ada</th><th>Target Pembeli</th><th>Prioritas</th></tr></thead>
+  <tbody>
+    <tr><td><b>CALO Hosted</b> (kursi + markup)</td><td><code>calo-edge-api</code> + Magpie + Midtrans QRIS</td><td>Developer &amp; tim produk 3–20 orang</td><td><span class="pill ok">Aktif sekarang</span></td></tr>
+    <tr><td><b>Stack Lokal</b> (PaaS 1-perintah)</td><td><code>mw-stack</code> + <code>mw-cp</code> + <code>calo-edge-api</code> di VPS JKT</td><td>UMKM &amp; indie dev (Rp50–150rb/bln)</td><td><span class="pill ok">Gelombang 1</span></td></tr>
+    <tr><td><b>APIPedia AI</b> (1 token: AI + data ID)</td><td>CALO + <code>mw-radio</code> + <code>mw-rid</code> + <code>mw-corpus</code></td><td>Agensi &amp; fintech Indonesia</td><td><span class="pill">Gelombang 2</span></td></tr>
+    <tr><td><b>Sentinel</b> (SSO + audit trail AI)</td><td><code>mw-rid</code> (OIDC/PKCE/JWKS) + <code>mw-ledger</code></td><td>Enterprise regulasi &amp; healthcare</td><td><span class="pill">Gelombang 3</span></td></tr>
+  </tbody>
+</table>
+</div>
+
+<footer>
+  CALO · mw-ai-gateway-stack · dokumen pendamping: <code>ARCHITECTURE-MAGPIE-FREEllmAPI-OLLAMA.md</code> dan <code>BUSINESS-NEXT-STEPS.md</code>. Angka revenue/BEP adalah model, bukan proyeksi terjamin.
+</footer>
+
+</div>
+</body>
+</html>

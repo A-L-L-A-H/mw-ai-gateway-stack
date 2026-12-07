@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-midtrans-fix",
+  "wave_id": "W1",
+  "title": "Midtrans checkoutUrl fix",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-midtrans-fix:W1/T01",
+      "code": "T01",
+      "kind": "task",
+      "title": "Preserve Midtrans checkoutUrl in onSend vendor-strip",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "fast",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          "apps/edge-api/src/server.ts",
+          "apps/edge-api/src/test/edge-api.test.ts"
+        ],
+        "owner_globs": [],
+        "invariants": [],
+        "do_not": [
+          "Never modify files outside owner_files/owner_globs"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-midtrans-fix/specs/W1.md"
+        ],
+        "adr_files": [
+          ".plan/calo-midtrans-fix/ADR-001-calo-midtrans-fix.md"
+        ],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run build",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "T01 verification command exits 0"
+        ]
+      },
+      "projections": {
+        "taskos_code": "T01",
+        "evidence_ref": ".plan/calo-midtrans-fix/evidence/T01.proof.json"
+      }
+    }
+  ]
+}

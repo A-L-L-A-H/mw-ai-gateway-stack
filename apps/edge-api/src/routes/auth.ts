@@ -45,8 +45,8 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db, config: AppConf
 
   app.get('/api/auth/session', async (request) => {
     const claims = await requireUser(request, db, config);
-    const user = db.prepare('SELECT id, email, role, tier, language FROM users WHERE id = ?')
-      .get(claims.sub) as { id: string; email: string; role: string; tier: string; language: string } | undefined;
+    const user = db.prepare('SELECT id, email, role, tier, language, tenant_id FROM users WHERE id = ?')
+      .get(claims.sub) as { id: string; email: string; role: string; tier: string; language: string; tenant_id: string | null } | undefined;
     return { user };
   });
 

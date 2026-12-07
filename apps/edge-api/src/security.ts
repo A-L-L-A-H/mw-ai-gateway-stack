@@ -4,6 +4,8 @@ import type { ErrorCode, ErrorEnvelope } from '@calo/core';
 import { buildErrorEnvelope } from '@calo/core';
 import type { Db } from './db.ts';
 import { newId, nowIso } from './db.ts';
+import type { AppConfig } from './config.ts';
+import { resolveIdentityUser, verifyIdentityToken } from './identity.ts';
 
 export const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 
@@ -32,6 +34,7 @@ export interface SessionClaims {
   sub: string;
   role: string;
   scope?: string;
+  tenant_id?: string;
 }
 
 function secret(config: { jwtSecret: string }): Uint8Array {
@@ -75,7 +78,7 @@ export function storeSession(db: Db, token: string, userId: string): void {
     .run(sha256(token), userId, Date.now() + 7 * 24 * 3600 * 1000);
 }
 
-export async function requireUser(request: { headers: Record<string, unknown> }, db: Db, config: { jwtSecret: string }): Promise<SessionClaims> {
+export async function requireUser(request: { headers: Record<string, unknown> }, db: Db, config: AppConfig): Promise<SessionClaims> {
   const header = request.headers.authorization;
   const cookie = request.headers.cookie;
   let token: string | null = null;
@@ -84,6 +87,14 @@ export async function requireUser(request: { headers: Record<string, unknown> },
     token = cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('calo_session='))?.slice(13) ?? null;
   }
   if (!token) fail(401, 'AUTH_UNAUTHORIZED', 'Authentication required');
+
+  // mw-identity RS256 tokens take precedence; CALO's HS256 sessions remain valid.
+  const identityClaims = await verifyIdentityToken(token, config).catch(() => null);
+  if (identityClaims) {
+    const local = resolveIdentityUser(db, identityClaims);
+    return { sub: local.userId, role: 'USER', tenant_id: local.tenantId };
+  }
+
   try {
     const claims = await verifyToken(token, config);
     const found = db.prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')

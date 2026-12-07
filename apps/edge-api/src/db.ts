@@ -151,6 +151,10 @@ function migrate(db: Db): void {
   const hasColumn = (table: string, column: string): boolean =>
     (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
   if (!hasColumn('api_keys', 'scope')) db.run("ALTER TABLE api_keys ADD COLUMN scope TEXT NOT NULL DEFAULT 'full'");
+  if (!hasColumn('users', 'tenant_id')) db.run('ALTER TABLE users ADD COLUMN tenant_id TEXT');
+  if (!hasColumn('users', 'identity_subject')) db.run('ALTER TABLE users ADD COLUMN identity_subject TEXT');
+  db.run('CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id)');
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS uq_users_identity_subject ON users(identity_subject) WHERE identity_subject IS NOT NULL');
 }
 
 export function newId(): string {

@@ -81,16 +81,19 @@ export async function checkEngine(db: Db, config: AppConfig): Promise<{ ok: bool
     const secret = await decodeEngineSecret(db, config);
     const headers: Record<string, string> = { accept: 'application/json' };
     if (secret || current.apiKey) headers.authorization = `Bearer ${secret ?? current.apiKey}`;
-    const health = await fetch(new URL('/healthz', current.engineBaseUrl), {
-      headers,
-      signal: AbortSignal.timeout(Math.min(current.timeoutMs, 5_000)),
-    });
-    const models = await fetch(new URL('/v1/models', current.engineBaseUrl), {
-      headers,
-      signal: AbortSignal.timeout(Math.min(current.timeoutMs, 5_000)),
-    });
-    const ok = health.ok && models.ok;
-    const result = { ok, latencyMs: Date.now() - started, statusCode: health.status, checkedAt };
+    const [health, models] = await Promise.all([
+      fetch(new URL('/healthz', current.engineBaseUrl), {
+        headers,
+        signal: AbortSignal.timeout(Math.min(current.timeoutMs, 5_000)),
+      }).catch(() => null),
+      fetch(new URL('/v1/models', current.engineBaseUrl), {
+        headers,
+        signal: AbortSignal.timeout(Math.min(current.timeoutMs, 5_000)),
+      }),
+    ]);
+    // Magpie exposes /v1/models without /healthz (404), whereas OmniRoute served /healthz.
+    const ok = models.ok && (health === null || health.ok || health.status === 404);
+    const result = { ok, latencyMs: Date.now() - started, statusCode: health && health.status !== 404 ? health.status : models.status, checkedAt };
     db.prepare('INSERT OR REPLACE INTO engine_health (id, ok, latency_ms, status_code, checked_at) VALUES (1, ?, ?, ?, ?)')
       .run(ok ? 1 : 0, result.latencyMs, result.statusCode, checkedAt);
     return result;
