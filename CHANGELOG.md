@@ -2,6 +2,20 @@
 
 All notable CALO changes are recorded here. Versions use Semantic Versioning; release tags use `vMAJOR.MINOR.PATCH`.
 
+## [0.2.1] — 2026-12-07 — Midtrans Snap billing integration
+
+### Added
+
+- Midtrans Snap checkout integration: top-up endpoint returns `checkoutUrl` when Midtrans credentials are configured.
+- Midtrans webhook handler at `/api/billing/webhook/midtrans` with SHA256 signature verification per Midtrans spec.
+- Automatic settlement on `settlement`/`capture=accept` status; marks invoice `FAILED` on `deny`/`cancel`/`expire`/`capture=deny`; keeps `PENDING` for pending status.
+- Midtrans configuration via `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION` environment variables.
+- Test coverage for Snap token creation, successful settlement webhook, failed payment webhook, and invalid signature rejection.
+
+### Fixed
+
+- Midtrans webhook now correctly verifies signature using `order_id + status_code + gross_amount + server_key` per Midtrans documentation.
+
 ## [0.2.0] — 2026-12-07 — Studio foundation hardening
 
 ### Fixed
