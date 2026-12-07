@@ -15,6 +15,11 @@ interface UsageItem {
   prompt_tokens: number;
   completion_tokens: number;
   billed_micro_idr: number;
+  model_id: string;
+  route_alias: string | null;
+  fallback_attempts: number;
+  latency_ms: number;
+  created_at: string;
 }
 
 interface ConsoleData {
@@ -28,13 +33,16 @@ export function Console(): React.JSX.Element {
   const { t } = useI18n();
   const { user } = useSession();
   const [data, setData] = useState<ConsoleData | null>(null);
+  const [usageItems, setUsageItems] = useState<UsageItem[]>([]);
+  const [usagePage, setUsagePage] = useState(0);
+  const usageLimit = 20;
 
   useEffect(() => {
-    if (!user) { setData(null); return; }
+    if (!user) { setData(null); setUsageItems([]); return; }
     const controller = new AbortController();
     void Promise.all([
       apiFetch<LedgerSummary>('/billing/ledger', { signal: controller.signal }),
-      apiFetch<{ items: UsageItem[] }>('/usage', { signal: controller.signal }),
+      apiFetch<{ items: UsageItem[] }>(`/usage?limit=${usageLimit}&offset=${usagePage * usageLimit}`, { signal: controller.signal }),
     ]).then(([ledger, usage]) => {
       const tokens = usage.items.reduce((sum, item) => sum + item.prompt_tokens + item.completion_tokens, 0);
       const cost = usage.items.reduce((sum, item) => sum + item.billed_micro_idr, 0);
@@ -44,9 +52,10 @@ export function Console(): React.JSX.Element {
         tier: user.tier,
         usage: { tokens, costMicroIdr: String(cost), requests: usage.items.length },
       });
-    }).catch(() => setData(null));
+      setUsageItems(usage.items);
+    }).catch(() => { setData(null); setUsageItems([]); });
     return () => controller.abort();
-  }, [user]);
+  }, [user, usagePage]);
 
   const tier = data?.tier ?? (user?.tier as TierId | undefined) ?? 'PENGANGGURAN';
   const config = TIER_CONFIG[tier];
@@ -82,6 +91,37 @@ export function Console(): React.JSX.Element {
               ) : <span className="muted">{t('console.noData')}</span>}
             </div>
           </div>
+          <section aria-labelledby="usage-title" className="stack">
+            <h2 id="usage-title" style={{ fontSize: '1rem' }}>{t('console.recentUsage')}</h2>
+            {usageItems.length === 0 ? <p className="muted">{t('console.noData')}</p> : (
+              <table className="data-table">
+                <thead><tr>
+                  <th scope="col">{t('console.colTime')}</th>
+                  <th scope="col">{t('console.colModel')}</th>
+                  <th scope="col">{t('console.colFlow')}</th>
+                  <th scope="col">{t('console.colTokens')}</th>
+                  <th scope="col">{t('console.colCost')}</th>
+                  <th scope="col">{t('console.colFallbacks')}</th>
+                  <th scope="col">{t('console.colLatency')}</th>
+                </tr></thead>
+                <tbody>{usageItems.map((item, idx) => (
+                  <tr key={idx}><td className="mono">{item.created_at}</td>
+                    <td className="mono">{item.model_id}</td>
+                    <td className="mono">{item.route_alias ?? '—'}</td>
+                    <td className="mono tabular">{item.prompt_tokens + item.completion_tokens}</td>
+                    <td className="mono tabular">{toIdr(String(item.billed_micro_idr))}</td>
+                    <td className="mono">{item.fallback_attempts}</td>
+                    <td className="mono">{item.latency_ms} ms</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+            <div className="row">
+              {usagePage > 0 && <button type="button" className="btn" onClick={() => setUsagePage(p => p - 1)}>{t('console.prevPage')}</button>}
+              <span className="muted" style={{ flex: 1, textAlign: 'center' }}>{t('console.page', { page: usagePage + 1 })}</span>
+              <button type="button" className="btn" onClick={() => setUsagePage(p => p + 1)}>{t('console.nextPage')}</button>
+            </div>
+          </section>
           <section aria-labelledby="quick-title" className="stack">
             <h2 id="quick-title" style={{ fontSize: '1.2rem' }}>{t('console.quick')}</h2>
             <div className="row">
