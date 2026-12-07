@@ -32,6 +32,15 @@
       "wave_file": ".plan/calo-mwpay-integration/waves/W0.json",
       "spec_file": ".plan/calo-mwpay-integration/specs/W0.md",
       "depends_on": []
+    },
+    {
+      "id": "W1",
+      "title": "mw-pay billing integration wiring",
+      "wave_file": ".plan/calo-mwpay-integration/waves/W1.json",
+      "spec_file": ".plan/calo-mwpay-integration/specs/W1.md",
+      "depends_on": [
+        "W0"
+      ]
     }
   ],
   "documents": []

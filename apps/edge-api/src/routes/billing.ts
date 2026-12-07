@@ -11,6 +11,7 @@ import { HttpError, envelope, fail, requireUser, sha256 } from '../security.ts';
 import { creditWallet } from '../wallet.ts';
 import { createMidtransSnapToken, verifyMidtransSignature, isSuccessfulPayment, isFailedPayment, type MidtransChargeResponse } from '../routes/midtrans.ts';
 import { scheduleNextRetry } from '../routes/admin.ts';
+import { createMwPayClient } from '../lib/mw-pay.ts';
 
 export async function registerBillingRoutes(app: FastifyInstance, db: Db, config: AppConfig): Promise<void> {
   app.post('/api/billing/topup', { schema: { body: TopupRequestSchema } }, async (request) => {
@@ -173,10 +174,43 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
     return result;
   });
 
+  // Top-up via mw-pay: creates a payment intent and returns Snap redirect URL.
+  // The actual journal writing (creditWallet + mw-pay ledger topUp) is deferred
+  // to the Midtrans webhook handler (payment_intent.succeeded → creditWallet)
+  // so that the deployment can be progressively wired without duplicating side effects.
+  if (config.mwPayBaseUrl) {
+    app.post('/api/billing/topup/mw-pay', async (request, reply) => {
+      const body = request.body as { amountIdr: number; customerId: string; email?: string };
+      if (!body.amountIdr || body.amountIdr <= 0) fail(400, 'BILLING_INVALID_AMOUNT', 'Amount must be a positive number');
+      if (!body.customerId) fail(400, 'BILLING_INVALID_AMOUNT', 'customerId is required');
+
+      const client = createMwPayClient(config);
+      const intent = await client.createPaymentIntent(
+        { customerId: body.customerId, amountMinor: BigInt(body.amountIdr) * 1_000_000n },
+        `topup:${randomUUID()}`,
+      );
+      // Record the event as PENDING; the Midtrans webhook will later update it to PAID
+      // and trigger creditWallet / mw-pay ledger topUp.
+      const id = newId();
+      assertSafeMicro(idrToMicro(body.amountIdr));
+      db.prepare(`INSERT INTO topup_events (id, user_id, provider, invoice_id, amount_idr, net_credited_micro_idr, status, created_at)
+        VALUES (?, ?, 'mw-pay', ?, ?, ?, 'PENDING', ?)`)
+        .run(id, body.customerId, intent.id, body.amountIdr, Number(idrToMicro(body.amountIdr)), nowIso());
+
+      return {
+        checkoutUrl: intent.checkoutUrl,
+        amountIdr: body.amountIdr,
+        amountMinor: intent.amountMinor,
+        id: intent.id,
+        status: intent.status,
+      };
+    });
+  }
+
   if (!config.isProduction && config.devSandbox) {
-    app.post('/api/billing/sandbox/confirm', async (request) => {
-      const claims = await requireUser(request, db, config);
+    app.post('/api/billing/sandbox/confirm', async (request, _request2) => {
       const body = request.body as { invoiceId: string };
+      const claims = await requireUser(request, db, config);
       const tx = db.transaction(() => {
         const row = db.prepare('SELECT * FROM topup_events WHERE id = ? AND user_id = ?').get(body.invoiceId, claims.sub) as
           { id: string; user_id: string; status: string; net_credited_micro_idr: number } | undefined;
