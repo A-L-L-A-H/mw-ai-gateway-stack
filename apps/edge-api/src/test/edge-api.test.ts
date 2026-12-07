@@ -27,6 +27,7 @@ const BASE: AppConfig = {
   midtransClientKey: null,
   midtransServerKey: null,
   midtransIsProduction: false,
+  publicBaseUrl: 'http://localhost:4000',
 };
 
 async function harness(overrides: Partial<AppConfig> = {}) {

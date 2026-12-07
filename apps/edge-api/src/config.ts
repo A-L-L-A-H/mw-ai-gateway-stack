@@ -22,6 +22,7 @@ export interface AppConfig {
   readonly midtransClientKey: string | null;
   readonly midtransServerKey: string | null;
   readonly midtransIsProduction: boolean;
+  readonly publicBaseUrl: string;
 }
 
 export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -53,5 +54,6 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     midtransClientKey: envSource.MIDTRANS_CLIENT_KEY ?? null,
     midtransServerKey: envSource.MIDTRANS_SERVER_KEY ?? null,
     midtransIsProduction: envSource.MIDTRANS_IS_PRODUCTION === 'true',
+    publicBaseUrl: envSource.PUBLIC_BASE_URL ?? (isProduction ? 'https://calo-api.e-isp.id' : 'http://localhost:4000'),
   };
 }

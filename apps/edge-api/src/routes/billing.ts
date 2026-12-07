@@ -10,6 +10,7 @@ import { assertSafeMicro } from '../wallet.ts';
 import { HttpError, envelope, fail, requireUser, sha256 } from '../security.ts';
 import { creditWallet } from '../wallet.ts';
 import { createMidtransSnapToken, verifyMidtransSignature, isSuccessfulPayment, isFailedPayment, type MidtransChargeResponse } from '../routes/midtrans.ts';
+import { scheduleNextRetry } from '../routes/admin.ts';
 
 export async function registerBillingRoutes(app: FastifyInstance, db: Db, config: AppConfig): Promise<void> {
   app.post('/api/billing/topup', { schema: { body: TopupRequestSchema } }, async (request) => {
@@ -94,6 +95,14 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
       };
       const invoiceId = payload.invoiceId ?? '';
       const { provider } = request.params as { provider: string };
+
+      // Store in webhook_events for retry logic
+      const webhookId = newId();
+      db.prepare(`INSERT INTO webhook_events (id, provider, payload_json, status, attempts, next_retry_at, created_at)
+        VALUES (?, ?, ?, 'PENDING', 0, ?, ?)`)
+        .run(webhookId, provider, JSON.stringify(payload), scheduleNextRetry(0), nowIso());
+
+      // Try to process immediately
       const apply = db.transaction(() => {
         const row = db.prepare(`SELECT * FROM topup_events WHERE (provider = ? OR provider = 'internal') AND (provider_event_id = ? OR invoice_id = ? OR invoice_id = ? OR id = ?)`)
           .get(provider, payload.eventId ?? '', invoiceId, `inv_${invoiceId}`, payload.invoiceId ?? '') as
@@ -106,7 +115,9 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
         creditWallet(db, row.user_id, BigInt(row.net_credited_micro_idr), `topup:${row.id}`);
         return { status: 'PAID', duplicate: false };
       });
-      return apply.immediate();
+      const result = apply.immediate();
+      db.prepare("UPDATE webhook_events SET status = 'COMPLETED' WHERE id = ?").run(webhookId);
+      return result;
     });
     done();
   };
@@ -125,6 +136,13 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
       fail(400, 'BILLING_WEBHOOK_INVALID', 'Invalid Midtrans signature');
     }
     const invoiceId = payload.order_id;
+
+    // Store in webhook_events for retry logic
+    const webhookId = newId();
+    db.prepare(`INSERT INTO webhook_events (id, provider, payload_json, status, attempts, next_retry_at, created_at)
+      VALUES (?, ?, ?, 'PENDING', 0, ?, ?)`)
+      .run(webhookId, 'midtrans', JSON.stringify(payload), scheduleNextRetry(0), nowIso());
+
     const apply = db.transaction(() => {
       const row = db.prepare(`SELECT * FROM topup_events WHERE id = ? AND provider = 'midtrans'`)
         .get(invoiceId) as
@@ -148,7 +166,9 @@ export async function registerBillingRoutes(app: FastifyInstance, db: Db, config
       // Pending - keep as PENDING
       return { status: 'PENDING', duplicate: false };
     });
-    return apply.immediate();
+    const result = apply.immediate();
+    db.prepare("UPDATE webhook_events SET status = 'COMPLETED' WHERE id = ?").run(webhookId);
+    return result;
   });
 
   if (!config.isProduction && config.devSandbox) {
