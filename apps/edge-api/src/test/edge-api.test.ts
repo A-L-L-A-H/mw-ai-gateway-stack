@@ -297,6 +297,63 @@ describe('mw-identity consumer', () => {
       jwksServer.stop(true);
     }
   }, 30_000);
+
+  test('rejects machine tokens and ID tokens; only platform-admin gets ADMIN', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const publicJwk = await exportJWK(await importSPKI(publicKey, 'RS256'));
+    const jwksServer = Bun.serve({
+      port: 0,
+      fetch: () => Response.json({ keys: [{ ...publicJwk, kid: 'kid-test', alg: 'RS256', use: 'sig' }] }),
+    });
+    const h = await harness({ identityJwksUrl: `http://127.0.0.1:${jwksServer.port}/jwks` });
+    const signingKey = await importPKCS8(privateKey, 'RS256');
+    const sign = (claims: Record<string, unknown>, typ: string) =>
+      new SignJWT({ tenant_id: 'tenant-acme', role: 'owner', typ, ...claims })
+        .setProtectedHeader({ alg: 'RS256', kid: 'kid-test' })
+        .setSubject('identity-sub-2')
+        .setIssuer('mw-identity')
+        .setAudience('mw-identity')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(signingKey);
+    const session = (token: string) => h.app.inject({ method: 'GET', url: '/api/auth/session', headers: { authorization: `Bearer ${token}` } });
+
+    try {
+      // A tenant-scoped owner is a regular user in CALO, not a global ADMIN.
+      const ownerToken = await sign({ email: 'owner@example.com' }, 'access');
+      expect((await session(ownerToken)).statusCode).toBe(200);
+      expect((await h.app.inject({ method: 'GET', url: '/api/admin/models', headers: { authorization: `Bearer ${ownerToken}` } })).statusCode).toBe(403);
+
+      // Only the platform-admin flag grants the global ADMIN role.
+      const padminToken = await sign({ email: 'admin@example.com', padmin: true }, 'access');
+      expect((await session(padminToken)).statusCode).toBe(200);
+      expect((await h.app.inject({ method: 'GET', url: '/api/admin/models', headers: { authorization: `Bearer ${padminToken}` } })).statusCode).toBe(200);
+
+      // A client_credentials token and an ID token must never become user sessions.
+      for (const claims of [{ m2m: true, role: 'service' }, { typ: 'id' }]) {
+        const denied = await session(await sign(claims, typeof claims.typ === 'string' ? claims.typ : 'access'));
+        expect(denied.statusCode).toBe(401);
+      }
+
+      // A later token for the same subject cannot retarget its tenant binding.
+      const conflicting = await new SignJWT({ tenant_id: 'tenant-other', email: 'owner@example.com', role: 'owner', typ: 'access' })
+        .setProtectedHeader({ alg: 'RS256', kid: 'kid-test' })
+        .setSubject('identity-sub-2')
+        .setIssuer('mw-identity')
+        .setAudience('mw-identity')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(signingKey);
+      expect((await session(conflicting)).statusCode).toBe(401);
+    } finally {
+      await h.close();
+      jwksServer.stop(true);
+    }
+  }, 30_000);
 });
 
 describe('billing and webhooks', () => {

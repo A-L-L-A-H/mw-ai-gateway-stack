@@ -10,6 +10,14 @@ export interface IdentityClaims {
   email: string | null;
   role: string;
   scope: string;
+  /** Tenant-scoped role from mw-identity: owner/admin/member/viewer or service. */
+  identityRole: string;
+  /** Only the identity platform-admin flag grants cross-tenant administrator rights. */
+  platformAdmin: boolean;
+  /** True for client_credentials tokens; these never become a human user session. */
+  machine: boolean;
+  /** typ claim from the issuer: access, id or session. */
+  tokenType: string | null;
 }
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -54,6 +62,10 @@ export async function verifyIdentityToken(token: string, config: AppConfig): Pro
       email: typeof payload.email === 'string' ? payload.email : null,
       role: typeof payload.role === 'string' ? payload.role : 'member',
       scope: typeof payload.scope === 'string' ? payload.scope : '',
+      identityRole: typeof payload.role === 'string' ? payload.role : 'member',
+      platformAdmin: payload.padmin === true,
+      machine: payload.m2m === true || payload.role === 'service',
+      tokenType: typeof payload.typ === 'string' ? payload.typ : null,
     };
   } catch {
     return null;
@@ -62,15 +74,21 @@ export async function verifyIdentityToken(token: string, config: AppConfig): Pro
 
 /** Maps an mw-identity subject onto a local CALO user row, storing tenant_id. */
 export function resolveIdentityUser(db: Db, claims: IdentityClaims): { userId: string; tenantId: string } {
-  const bySubject = db.prepare('SELECT id FROM users WHERE identity_subject = ?').get(claims.sub) as { id: string } | undefined;
+  const bySubject = db.prepare('SELECT id, tenant_id FROM users WHERE identity_subject = ?').get(claims.sub) as { id: string; tenant_id: string | null } | undefined;
   if (bySubject) {
+    if (bySubject.tenant_id && bySubject.tenant_id !== claims.tenantId) {
+      throw new Error('identity tenant does not match the existing user binding');
+    }
     db.prepare('UPDATE users SET tenant_id = ? WHERE id = ?').run(claims.tenantId, bySubject.id);
     return { userId: bySubject.id, tenantId: claims.tenantId };
   }
 
   if (claims.email) {
-    const byEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(claims.email.toLowerCase()) as { id: string } | undefined;
+    const byEmail = db.prepare('SELECT id, tenant_id FROM users WHERE email = ?').get(claims.email.toLowerCase()) as { id: string; tenant_id: string | null } | undefined;
     if (byEmail) {
+      if (byEmail.tenant_id && byEmail.tenant_id !== claims.tenantId) {
+        throw new Error('identity tenant does not match the existing user binding');
+      }
       db.prepare('UPDATE users SET identity_subject = ?, tenant_id = ? WHERE id = ?')
         .run(claims.sub, claims.tenantId, byEmail.id);
       return { userId: byEmail.id, tenantId: claims.tenantId };

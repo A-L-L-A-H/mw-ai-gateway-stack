@@ -91,8 +91,19 @@ export async function requireUser(request: { headers: Record<string, unknown> },
   // mw-identity RS256 tokens take precedence; CALO's HS256 sessions remain valid.
   const identityClaims = await verifyIdentityToken(token, config).catch(() => null);
   if (identityClaims) {
-    const local = resolveIdentityUser(db, identityClaims);
-    return { sub: local.userId, role: 'USER', tenant_id: local.tenantId };
+    if (identityClaims.machine || identityClaims.tokenType === 'id') {
+      fail(401, 'AUTH_UNAUTHORIZED', 'Authentication required');
+    }
+    let local: { userId: string; tenantId: string };
+    try {
+      local = resolveIdentityUser(db, identityClaims);
+    } catch {
+      fail(401, 'AUTH_UNAUTHORIZED', 'Invalid identity binding');
+    }
+    // mw-identity roles are tenant-scoped. Only its platform-admin flag grants
+    // CALO's global ADMIN role; owner/admin in one tenant stay regular users here.
+    const role = identityClaims.platformAdmin ? 'ADMIN' : 'USER';
+    return { sub: local.userId, role, tenant_id: local.tenantId };
   }
 
   try {
