@@ -119,7 +119,7 @@ export async function callEngine(
   config: AppConfig,
   body: ChatCompletionRequest,
   publicModel: string,
-  chain: { modelId: string; timeoutMs: number }[],
+  chain: { modelId: string; timeoutMs: number; upstreamModel?: string }[],
   signal?: AbortSignal,
 ): Promise<EngineResult> {
   const current = engineConfig(db, config);
@@ -144,7 +144,7 @@ export async function callEngine(
           'content-type': 'application/json',
           authorization: `Bearer ${secret ?? current.apiKey}`,
         },
-        body: JSON.stringify({ ...payload, model: target.modelId }),
+        body: JSON.stringify({ ...payload, model: target.upstreamModel ?? target.modelId }),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(target.timeoutMs)]) : AbortSignal.timeout(target.timeoutMs),
       });
       if (!response.ok) throw new Error(`upstream status ${response.status}`);
@@ -172,7 +172,7 @@ export async function streamEngine(
   config: AppConfig,
   body: ChatCompletionRequest,
   publicModel: string,
-  chain: { modelId: string; timeoutMs: number }[],
+  chain: { modelId: string; timeoutMs: number; upstreamModel?: string }[],
   requestSignal: AbortController,
   callbacks: StreamCallbacks,
 ): Promise<void> {
@@ -192,7 +192,7 @@ export async function streamEngine(
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${secret ?? current.apiKey}` },
         body: JSON.stringify({
-          model: target.modelId,
+          model: target.upstreamModel ?? target.modelId,
           messages: body.messages,
           max_tokens: body.max_tokens ?? body.max_completion_tokens ?? 1024,
           stream: true,
