@@ -2,6 +2,15 @@
 
 All notable CALO changes are recorded here. Versions use Semantic Versioning; release tags use `vMAJOR.MINOR.PATCH`.
 
+## [0.3.0] — 2026-12-07 — Webhook retry, engine health cron, paginated console
+
+### Added
+
+- Console paginated usage table: Time, Model, Flow, Tokens, Cost, Fallbacks, Latency columns; prev/next page controls.
+- Webhook retry cron (`/api/admin/cron/webhook-retry`) with exponential backoff and dead-letter queue (`/api/admin/webhooks/dead-letter`).
+- Engine health monitoring cron (`/api/admin/cron/engine-health`) with alert webhook on unhealthy engine.
+- E2E test suite for full flow-to-billing loop (flow creation → chat execution → settlement → invoice webhook credit).
+
 ## [0.2.1] — 2026-12-07 — Midtrans Snap billing integration
 
 ### Added
