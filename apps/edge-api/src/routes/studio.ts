@@ -1,10 +1,13 @@
 import type { FastifyInstance } from 'fastify';
-import { ApiKeyCreateSchema, FlowCreateSchema, validateFlowGraph } from '@calo/core';
+import { randomUUID } from 'node:crypto';
+import { ApiKeyCreateSchema, FlowCreateSchema, validateFlowGraph, type ModelId } from '@calo/core';
 import type { AppConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { newId, nowIso } from '../db.ts';
 import { parsePagination } from '../pagination.ts';
-import { fail, newApiKey, requireUser } from '../security.ts';
+import { fail, newApiKey, requireUser, HttpError } from '../security.ts';
+import { resolveFlowModels, flowGuardPrompt, preauthorize, settle, refundHold } from '../wallet.ts';
+import { isConfigured, callEngine, countTokens } from '../engine.ts';
 
 export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppConfig): void {
   app.get('/api/console/summary', async (request) => {
@@ -95,10 +98,45 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
 
   app.post('/api/flows/current/test', async (request) => {
     await requireUser(request, db, config);
-    const body = request.body as { graph: Parameters<typeof validateFlowGraph>[0] };
+    const body = request.body as { graph: Parameters<typeof validateFlowGraph>[0]; prompt?: string };
     const result = validateFlowGraph(body.graph);
     if (!result.valid) throw Object.assign(new Error('Invalid flow graph'), { statusCode: 400, flowErrors: result.errors });
-    return { valid: true, alias: null };
+    // Build the chain from the unsaved graph: only model/fallback nodes with an enabled model ID.
+    const disabledRows = db.prepare('SELECT model_id FROM model_routes WHERE enabled = 0').all() as { model_id: string }[];
+    const disabled = new Set(disabledRows.map((r) => r.model_id));
+    const chain = (body.graph.nodes as { type: string; config: { modelId?: string; timeoutMs?: number } }[])
+      .filter((n) => (n.type === 'model' || n.type === 'fallback') && typeof n.config.modelId === 'string' && !disabled.has(n.config.modelId))
+      .map((n) => ({ modelId: n.config.modelId as ModelId, timeoutMs: n.config.timeoutMs ?? 5_000 }));
+    if (chain.length === 0) return { valid: true, alias: null };
+    if (!isConfigured(db, config)) return { valid: true, alias: null, skipped: 'engine not configured' };
+    const prompt = body.prompt ?? 'Test';
+    const first = chain[0]!;
+    const guard = (body.graph.nodes as { type: string; config: { prompt?: string } }[]).find((n) => n.type === 'guard' && n.config.prompt)?.config.prompt ?? null;
+    const messages = guard ? [{ role: 'system' as const, content: guard }, { role: 'user' as const, content: prompt }] : [{ role: 'user' as const, content: prompt }];
+    const estimatedPromptTokens = countTokens(messages.map((m) => m.content ?? '').join(''));
+    const requestId = randomUUID();
+    let holdMicroIdr: bigint;
+    try {
+      ({ holdMicroIdr } = preauthorize(db, 'temp-user', first.modelId, 'PENGANGGURAN', 128, requestId, estimatedPromptTokens));
+    } catch {
+      return { valid: true, alias: null, skipped: 'preauth failed' };
+    }
+    const controller = new AbortController();
+    try {
+      const res = await callEngine(db, config, { model: first.modelId, messages, stream: false }, first.modelId, chain, controller.signal);
+      settle(db, {
+        userId: 'temp-user', requestId, modelId: first.modelId,
+        promptTokens: res.promptTokens, completionTokens: res.completionTokens,
+        holdMicroIdr, fallbackAttempts: res.fallbackAttempts, latencyMs: 0,
+      });
+      return { valid: true, alias: null, output: res.content.slice(0, 200) };
+    } catch (error) {
+      refundHold(db, { userId: 'temp-user', requestId });
+      if (error instanceof HttpError && error.envelope.error.code === 'UPSTREAM_UNAVAILABLE') {
+        return { valid: true, alias: null, skipped: 'engine unavailable' };
+      }
+      throw error;
+    }
   });
 
   app.post('/api/flows/:id/test', async (request) => {
@@ -108,7 +146,46 @@ export function registerStudioRoutes(app: FastifyInstance, db: Db, config: AppCo
       { alias: string; graph_json: string } | undefined;
     if (!row) fail(404, 'FLOW_NOT_FOUND', 'Flow not found');
     const graph = JSON.parse(row.graph_json) as { nodes: unknown[]; edges: unknown[]; version: number; name: string };
-    return { valid: validateFlowGraph(graph as never).valid, alias: row.alias };
+    const validation = validateFlowGraph(graph as never);
+    if (!validation.valid) return { valid: false, alias: row.alias, errors: validation.errors };
+    if (!isConfigured(db, config)) return { valid: true, alias: row.alias, skipped: 'engine not configured' };
+    const body = request.body as { prompt?: string };
+    const prompt = body.prompt ?? 'Test';
+    let chain: { modelId: ModelId; timeoutMs: number }[];
+    try {
+      chain = resolveFlowModels(db, row.alias, claims.sub);
+    } catch {
+      return { valid: true, alias: row.alias, skipped: 'no models in flow' };
+    }
+    const first = chain[0];
+    if (!first) return { valid: true, alias: row.alias, skipped: 'no models in flow' };
+    const guard = flowGuardPrompt(db, row.alias, claims.sub);
+    const messages = guard ? [{ role: 'system' as const, content: guard }, { role: 'user' as const, content: prompt }] : [{ role: 'user' as const, content: prompt }];
+    const estimatedPromptTokens = countTokens(messages.map((m) => m.content ?? '').join(''));
+    const requestId = randomUUID();
+    let holdMicroIdr: bigint;
+    try {
+      ({ holdMicroIdr } = preauthorize(db, claims.sub, first.modelId, 'PENGANGGURAN', 128, requestId, estimatedPromptTokens));
+    } catch (error) {
+      return { valid: true, alias: row.alias, skipped: 'preauth failed' };
+    }
+    const controller = new AbortController();
+    try {
+      const res = await callEngine(db, config, { model: first.modelId, messages, stream: false }, first.modelId, chain, controller.signal);
+      settle(db, {
+        userId: claims.sub, requestId, modelId: first.modelId,
+        promptTokens: res.promptTokens, completionTokens: res.completionTokens,
+        holdMicroIdr, fallbackAttempts: res.fallbackAttempts, latencyMs: 0,
+        routeAlias: row.alias,
+      });
+      return { valid: true, alias: row.alias, output: res.content.slice(0, 200) };
+    } catch (error) {
+      refundHold(db, { userId: claims.sub, requestId });
+      if (error instanceof HttpError && error.envelope.error.code === 'UPSTREAM_UNAVAILABLE') {
+        return { valid: true, alias: row.alias, skipped: 'engine unavailable' };
+      }
+      throw error;
+    }
   });
 
   app.get('/api/usage', async (request) => {

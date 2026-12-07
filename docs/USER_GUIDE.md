@@ -60,9 +60,9 @@ curl.exe https://calo-api.e-isp.id/v1/chat/completions `
   -d '{"model":"flow:<your-flow-alias>","messages":[{"role":"user","content":"Halo CALO"}]}'
 ```
 
-The gateway walks the flow's model and fallback nodes in order, applies each node's timeout, and moves to the next candidate when one fails. A Guard node's prompt is prepended to the request.
+The gateway walks the flow's model and fallback nodes in order, applies each node's timeout, and moves to the next candidate when one fails. A Guard node's prompt is prepended to the request. **Test Run** in the Studio now executes the flow against its configured models (when the engine is configured) and shows the first response, or reports that the graph has no model nodes.
 
-**Current limits:** only the model, fallback and guard node types affect execution. Router conditions are not evaluated, and Test Run validates graph structure rather than executing the graph. Do not treat a saved graph as a fully active production workflow.
+**Current limits:** only the model, fallback and guard node types affect execution. Router conditions are not evaluated. If the engine is not configured, Test Run falls back to structure validation.
 
 ## Billing status / Status pembayaran
 

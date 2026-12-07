@@ -130,8 +130,13 @@ export function FlowStudio(): React.JSX.Element {
     const flowId = flowIdRef.current ?? await save();
     if (!flowId) return;
     try {
-      await apiFetch(`/flows/${encodeURIComponent(flowId)}/test`, { method: 'POST' });
-      setStatus(t('studio.testOk'));
+      const res = await apiFetch<{ valid: boolean; output?: string; skipped?: string }>(`/flows/${encodeURIComponent(flowId)}/test`, {
+        method: 'POST', body: JSON.stringify({ prompt: 'Hello from Flow Studio test run.' }),
+      });
+      if (!res.valid) setError(t('studio.testFail'));
+      else if (res.skipped) setStatus(`${t('studio.testOk')} (skipped: ${res.skipped})`);
+      else if (res.output) setStatus(`${t('studio.testOk')} — ${res.output}`);
+      else setStatus(t('studio.testOk'));
     } catch (cause) { setError(describeError(cause, (key, params) => t(key, params))); }
   };
 
