@@ -270,6 +270,58 @@ describe("raw Bearer identity token hardening on chat completions", () => {
     }
   }, 30_000);
 
+  test("returns 401 AUTH_UNAUTHORIZED when an identity token tries to bind an ADMIN email", async () => {
+    const { h, sign, stop } = await identityHarness();
+    try {
+      const suffix = Math.random().toString(36).slice(2);
+      const email = `admin-bind-${suffix}@example.com`;
+      h.db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, created_at)
+        VALUES (?, ?, 'dummy', 'ADMIN', 'SINDIKAT', datetime('now'))`)
+        .run(`admin-bind-${suffix}`, email);
+      const token = await sign({ typ: "access", email, email_verified: true, role: "owner" });
+      const res = await h.app.inject({
+        method: "POST",
+        url: CHAT_URL,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { model: "calo-tuyul", messages: [{ role: "user", content: "hi" }] },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe("AUTH_UNAUTHORIZED");
+      expect(res.json().error.message).toBe("Invalid identity binding");
+      const bound = h.db.prepare("SELECT identity_subject FROM users WHERE email = ?").get(email) as { identity_subject: string | null };
+      expect(bound.identity_subject).toBeNull();
+    } finally {
+      stop();
+      await h.close();
+    }
+  }, 30_000);
+
+  test("returns 401 AUTH_UNAUTHORIZED when an identity token binds an unverified email", async () => {
+    const { h, sign, stop } = await identityHarness();
+    try {
+      const suffix = Math.random().toString(36).slice(2);
+      const email = `unverified-bind-${suffix}@example.com`;
+      h.db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, created_at)
+        VALUES (?, ?, 'dummy', 'USER', 'PENGANGGURAN', datetime('now'))`)
+        .run(`unverified-bind-${suffix}`, email);
+      const token = await sign({ typ: "access", email, email_verified: false, role: "member" });
+      const res = await h.app.inject({
+        method: "POST",
+        url: CHAT_URL,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { model: "calo-tuyul", messages: [{ role: "user", content: "hi" }] },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe("AUTH_UNAUTHORIZED");
+      expect(res.json().error.message).toBe("Invalid identity binding");
+      const bound = h.db.prepare("SELECT identity_subject FROM users WHERE email = ?").get(email) as { identity_subject: string | null };
+      expect(bound.identity_subject).toBeNull();
+    } finally {
+      stop();
+      await h.close();
+    }
+  }, 30_000);
+
   test("accepts a valid access identity token (no machine/id flags)", async () => {
     const { h, sign, stop } = await identityHarness();
     try {
@@ -283,6 +335,8 @@ describe("raw Bearer identity token hardening on chat completions", () => {
       // Upstream is unreachable: the request passes auth and preauthorize and
       // fails only at the engine boundary, never at authentication.
       expect([200, 502]).toContain(res.statusCode);
+      const jitUsers = h.db.prepare("SELECT identity_subject FROM users WHERE identity_subject IS NOT NULL").all() as { identity_subject: string }[];
+      expect(jitUsers.length).toBe(1);
     } finally {
       stop();
       await h.close();

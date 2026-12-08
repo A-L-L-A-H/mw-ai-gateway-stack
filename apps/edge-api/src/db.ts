@@ -176,6 +176,32 @@ function migrate(db: Db): void {
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS uq_users_identity_subject ON users(identity_subject) WHERE identity_subject IS NOT NULL');
   db.run("UPDATE model_routes SET primary_route = 'Qwen/' || SUBSTR(primary_route, 6) WHERE primary_route LIKE 'CALO/Qwen%'");
   db.run("UPDATE model_routes SET primary_route = 'llama3.2:1b' WHERE primary_route IN ('CALO3.2:1b', 'CALO/CALO3.2:1b')");
+  // Repair the same legacy onSend redaction poison inside fallback arrays.
+  // Only rows that actually contain a poisoned element are rewritten; every
+  // other array (including valid custom admin fallbacks) is left byte-for-byte
+  // intact. CASE ordering matters: 'CALO/CALO3.2:1b' must map to llama3.2:1b,
+  // not be caught by the generic CALO/Qwen% prefix rule.
+  db.run(`
+    UPDATE model_routes
+       SET fallback_routes_json = (
+             SELECT json_group_array(
+                      CASE
+                        WHEN j.value IN ('CALO3.2:1b', 'CALO/CALO3.2:1b') THEN 'llama3.2:1b'
+                        WHEN j.value LIKE 'CALO/Qwen%' THEN 'Qwen/' || SUBSTR(j.value, 6)
+                        ELSE j.value
+                      END
+                    )
+               FROM json_each(model_routes.fallback_routes_json) AS j
+           )
+     WHERE json_valid(fallback_routes_json)
+       AND json_type(fallback_routes_json) = 'array'
+       AND EXISTS (
+             SELECT 1
+               FROM json_each(model_routes.fallback_routes_json) AS p
+              WHERE p.value LIKE 'CALO/Qwen%'
+                 OR p.value IN ('CALO3.2:1b', 'CALO/CALO3.2:1b')
+           )
+  `);
 }
 
 export function newId(): string {

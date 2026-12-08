@@ -69,6 +69,14 @@ describe('openDatabase model_routes seed & targeted corruption repair (G05)', ()
         .run();
       db1.prepare("UPDATE model_routes SET primary_route = 'Qwen/Qwen3-235B-A22B' WHERE model_id = 'calo-orang-dalem'").run();
       db1.prepare("UPDATE model_routes SET primary_route = 'llama3.2:1b' WHERE model_id = 'calo-santai'").run();
+
+      // Poisoned fallback arrays from the legacy onSend redaction must be repaired too.
+      db1
+        .prepare("UPDATE model_routes SET fallback_routes_json = ? WHERE model_id = ?")
+        .run('["CALO/Qwen2.5-Coder-32B-Instruct","CALO/CALO3.2:1b"]', 'calo-tuyul');
+      db1
+        .prepare("UPDATE model_routes SET fallback_routes_json = ? WHERE model_id = ?")
+        .run('["backup-1","backup-2"]', 'calo-nembak');
       db1.close();
 
       // Reopen database -> triggers migrate(db) and ON CONFLICT(model_id) DO NOTHING seed
@@ -99,6 +107,8 @@ describe('openDatabase model_routes seed & targeted corruption repair (G05)', ()
       expect(byId.get('dukun-kode')?.primary_route).toBe('Qwen/Qwen2.5-Coder-32B-Instruct');
       expect(byId.get('calo-nembak')?.primary_route).toBe('llama3.2:1b');
       expect(byId.get('calo-baperan')?.primary_route).toBe('llama3.2:1b');
+      expect(byId.get('calo-tuyul')?.fallback_routes_json).toBe('["Qwen/Qwen2.5-Coder-32B-Instruct","llama3.2:1b"]');
+      expect(byId.get('calo-nembak')?.fallback_routes_json).toBe('["backup-1","backup-2"]');
 
       // Custom admin routes & pricing preserved intact
       const sakti = byId.get('calo-sakti');
@@ -116,8 +126,9 @@ describe('openDatabase model_routes seed & targeted corruption repair (G05)', ()
 
       // Reopen a second time to verify idempotency
       const db3 = openDatabase(path);
-      const tuyulAgain = db3.prepare("SELECT primary_route FROM model_routes WHERE model_id = 'calo-tuyul'").get() as {
+      const tuyulAgain = db3.prepare("SELECT primary_route, fallback_routes_json FROM model_routes WHERE model_id = 'calo-tuyul'").get() as {
         primary_route: string;
+        fallback_routes_json: string;
       };
       const nembakAgain = db3.prepare("SELECT primary_route FROM model_routes WHERE model_id = 'calo-nembak'").get() as {
         primary_route: string;
@@ -127,6 +138,7 @@ describe('openDatabase model_routes seed & targeted corruption repair (G05)', ()
         enabled: number;
       };
       expect(tuyulAgain.primary_route).toBe('Qwen/Qwen3.8-Flash-Next');
+      expect(tuyulAgain.fallback_routes_json).toBe('["Qwen/Qwen2.5-Coder-32B-Instruct","llama3.2:1b"]');
       expect(nembakAgain.primary_route).toBe('llama3.2:1b');
       expect(saktiAgain.primary_route).toBe('custom-provider/my-model-v2');
       expect(saktiAgain.enabled).toBe(0);

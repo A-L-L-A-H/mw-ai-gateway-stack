@@ -66,7 +66,11 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
         // Match requireUser(): machine/m2m and ID tokens are never valid for
         // chat completions, even when presented as a Bearer API key.
         if (identityClaims.machine || identityClaims.tokenType === 'id') fail(401, 'AUTH_UNAUTHORIZED', 'Authentication required');
-        userId = resolveIdentityUser(db, identityClaims).userId;
+        try {
+          userId = resolveIdentityUser(db, identityClaims).userId;
+        } catch {
+          fail(401, 'AUTH_UNAUTHORIZED', 'Invalid identity binding');
+        }
       } else {
         const key = db.prepare('SELECT id, user_id, banned, revoked_at, scope FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
           { id: string; user_id: string; banned: number; revoked_at: string | null; scope: string } | undefined;
