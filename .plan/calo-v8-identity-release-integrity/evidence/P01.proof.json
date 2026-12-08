@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W2/T01",
+  "code": "P01",
+  "parent_proof_hashes": [
+    "205bf65e5da445f90b884692be9fc7b934664a73b45ac6c815a38cf256d5f325",
+    "bbc43b99fd918b130342873b1b588fb731e784a3e72c7f9c6fa1900d42e37fd3"
+  ],
+  "commands": [
+    {
+      "cmd": "powershell -NoProfile -Command \"$env:CALO_RELEASE_API_KEY='preflight-self-test'; & ./scripts/calo-release-preflight.ps1 -DryRun\"",
+      "exit_code": 0,
+      "duration_ms": 4736,
+      "stdout_sha256": "1040ba73ea3aeddc5dcb641ab326850790653934146aca71182e1f11b3f712a8",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "WARN: CALO_RELEASE_API_KEY not set (dry-run ignores)\nOK: backup artifacts present at Z:\\RZ\\repository\\ecosystem\\A-L-L-A-H\\backups\nOK: model count equals 12 (calo-tuyul, calo-kilat, calo-santai, calo-baperan, calo-nembak, calo-preman, calo-sakti, calo-orang-dalem, joki-naskah, dukun-kode, adem-adab, penipu-halu)\nOK: vendor-name scan equals 0 hits\n\nRelease preflight exit code: 0\n\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02-hero.tsx.bak",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl",
+    "scripts/calo-release-preflight.ps1"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "script exists at scripts/calo-release-preflight.ps1",
+      "satisfied": true
+    },
+    {
+      "criterion": "-DryRun is default and exits 0",
+      "satisfied": true
+    },
+    {
+      "criterion": "3 named checks run and report",
+      "satisfied": true
+    },
+    {
+      "criterion": "evidence/P01.md written",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos verify P01 passes",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos complete P01 passes",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "standard",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T13:23:16.614Z",
+  "envelope_sha256": "9e068032350db81f7bb30b4a3a8dabf6ee94a265c1877622739bfb529804a8fe"
+}

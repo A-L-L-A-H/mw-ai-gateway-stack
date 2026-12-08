@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-v8-identity-release-integrity",
+  "wave_id": "W3",
+  "title": "E2E Playwright harness",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W3/T01",
+      "code": "P03",
+      "kind": "task",
+      "title": "Add Playwright harness with keyless live-chat spec",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          "playwright.config.ts",
+          "e2e/live-chat.spec.ts",
+          "package.json",
+          ".plan/calo-v8-identity-release-integrity/evidence/P03.md"
+        ],
+        "owner_globs": [
+          ".plan/calo-v8-identity-release-integrity/**"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "Keyless local run: no production API keys, no prod calls"
+          },
+          {
+            "id": "INV-02",
+            "rule": "e2e/ excluded from unit test suite"
+          },
+          {
+            "id": "INV-03",
+            "rule": "Cmd/Ctrl+K widget open, stream/alias fallback, Stop button, Retry on error covered"
+          }
+        ],
+        "do_not": [
+          "Do not call production endpoints",
+          "Do not require API keys for local run",
+          "Do not include e2e/ in bun run test"
+        ]
+      },
+      "graph": {
+        "depends_on": [
+          "P01"
+        ]
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W3.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run --cwd ../mw-web-avatar test:e2e",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun run --cwd ../mw-web-avatar test",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "playwright.config.ts exists",
+          "e2e/live-chat.spec.ts exists with Cmd/Ctrl+K, stream, Stop, Retry coverage",
+          "package.json updated with playwright devDependency and test:e2e script",
+          "bunx playwright test e2e/live-chat.spec.ts passes (keyless, local)",
+          "bun run test still passes (e2e excluded)",
+          "evidence/P03.md written",
+          "plan-taskos verify P03 passes",
+          "plan-taskos complete P03 passes"
+        ]
+      },
+      "projections": {
+        "taskos_code": "P03",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/P03.proof.json"
+      }
+    }
+  ]
+}

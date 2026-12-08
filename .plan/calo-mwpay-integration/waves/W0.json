@@ -1,0 +1,186 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-mwpay-integration",
+  "wave_id": "W0",
+  "title": "mw-pay service client and configuration",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-mwpay-integration:W0/T01",
+      "code": "T01",
+      "kind": "task",
+      "title": "Add mw-pay client, configuration, error code, and tests",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "human",
+        "risk_tier": "R1",
+        "attempts": 3
+      },
+      "governance": {
+        "owner_files": [
+          "apps/edge-api/src/config.ts",
+          "apps/edge-api/src/lib/mw-pay.ts",
+          "apps/edge-api/src/test/edge-api.test.ts"
+        ],
+        "owner_globs": [
+          "packages/calo-core/src/errors.ts",
+          "apps/studio-web/src/i18n/en.ts",
+          "apps/studio-web/src/i18n/id.ts",
+          ".env.example"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "Amounts travel as decimal strings on the wire, never JSON numbers"
+          },
+          {
+            "id": "INV-02",
+            "rule": "app_id and tenant_id never appear in a request body"
+          },
+          {
+            "id": "INV-03",
+            "rule": "mw-pay response bodies are never echoed into CALO error messages"
+          },
+          {
+            "id": "INV-04",
+            "rule": "Every mw-pay mutation carries an Idempotency-Key of at least 8 characters"
+          }
+        ],
+        "do_not": [
+          "Never modify files outside owner_files/owner_globs",
+          "Do not wire mw-pay into the billing request paths in this wave",
+          "Do not store plaintext credentials; MW_PAY_TOKEN stays an env reference"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-mwpay-integration/specs/W0.md"
+        ],
+        "adr_files": [
+          ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md"
+        ],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run typecheck",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun run test",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "T01 verification commands exit 0",
+          "MW_PAY_ERROR is translated in both id and en dictionaries",
+          "mw-pay client tests cover bearer token, idempotency key, decimal-string amounts, error envelope, and signature verification"
+        ]
+      },
+      "projections": {
+        "taskos_code": "T01",
+        "evidence_ref": ".plan/calo-mwpay-integration/evidence/T01.proof.json"
+      }
+    },
+    {
+      "urn": "urn:mw:work:local/repo:calo-mwpay-integration:W0/T02",
+      "code": "T02",
+      "kind": "task",
+      "title": "Harden mw-pay client after adversarial review",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "deep",
+        "risk_tier": "R1",
+        "attempts": 1
+      },
+      "governance": {
+        "owner_files": [
+          "apps/edge-api/src/lib/mw-pay.ts",
+          "apps/edge-api/src/test/edge-api.test.ts"
+        ],
+        "owner_globs": [
+          "packages/calo-core/src/errors.ts",
+          "apps/studio-web/src/i18n/en.ts",
+          "apps/studio-web/src/i18n/id.ts",
+          ".plan/calo-mwpay-integration/manifest.json",
+          ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "Amounts travel as decimal strings on the wire, never JSON numbers"
+          },
+          {
+            "id": "INV-02",
+            "rule": "app_id and tenant_id never appear in a request body"
+          },
+          {
+            "id": "INV-03",
+            "rule": "mw-pay response bodies are never echoed into CALO error messages"
+          },
+          {
+            "id": "INV-04",
+            "rule": "Every mw-pay mutation carries an Idempotency-Key of at least 8 characters"
+          },
+          {
+            "id": "INV-05",
+            "rule": "An mw-pay response status is never forwarded as the CALO HTTP status; the client answers 502, or 504 on timeout"
+          },
+          {
+            "id": "INV-06",
+            "rule": "Transport error messages and causes are never included in CALO error messages"
+          }
+        ],
+        "do_not": [
+          "Never modify files outside owner_files/owner_globs",
+          "Do not wire mw-pay into the billing request paths in this task",
+          "Do not store plaintext credentials; MW_PAY_TOKEN stays an env reference"
+        ]
+      },
+      "graph": {
+        "depends_on": [
+          "T01"
+        ]
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-mwpay-integration/specs/W0.md"
+        ],
+        "adr_files": [
+          ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md"
+        ],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run typecheck",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun run test",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "verifySignature compares with safeEqualHex and returns false for a signature of a different length",
+          "fetch rejection surfaces as UPSTREAM_UNAVAILABLE (502) and timeout as UPSTREAM_TIMEOUT (504), neither carrying the cause message",
+          "non-2xx mw-pay responses surface as MW_PAY_ERROR with CALO status 502",
+          "createHold, captureHold and voidHold send an Idempotency-Key of at least 8 characters",
+          "manifest.json contains a single documents key"
+        ]
+      },
+      "projections": {
+        "taskos_code": "T02",
+        "evidence_ref": ".plan/calo-mwpay-integration/evidence/T02.proof.json"
+      }
+    }
+  ]
+}

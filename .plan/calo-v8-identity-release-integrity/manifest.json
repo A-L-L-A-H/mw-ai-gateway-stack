@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-v8-identity-release-integrity",
+  "title": "CALO V8 Identity Release Integrity",
+  "repo": {
+    "org": "local",
+    "name": "repo",
+    "target_branch": "main"
+  },
+  "adr_file": ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+  "execution_policy": {
+    "max_attempts_per_task": 3,
+    "default_model_tier": "fast",
+    "escalation_chain": [
+      "fast",
+      "standard",
+      "deep",
+      "human"
+    ],
+    "require_clean_scope": false,
+    "auto_commit": false
+  },
+  "projections": {
+    "github_fold_mode": "wave",
+    "taskos_project": "calo-v8-identity-release-integrity",
+    "orm_project_code": "calo-v8-identity-release-integrity"
+  },
+  "waves": [
+    {
+      "id": "W0",
+      "title": "Wave 0 — Foundation (B01, B02 done)",
+      "wave_file": ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+      "spec_file": ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+      "depends_on": []
+    },
+    {
+      "id": "W1",
+      "title": "Identity handoff and UI hygiene",
+      "wave_file": ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+      "spec_file": ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+      "depends_on": [
+        "W0"
+      ]
+    },
+    {
+      "id": "W2",
+      "title": "Release preflight and model routes tooling",
+      "wave_file": ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+      "spec_file": ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+      "depends_on": [
+        "W1"
+      ]
+    },
+    {
+      "id": "W3",
+      "title": "E2E Playwright harness",
+      "wave_file": ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+      "spec_file": ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+      "depends_on": [
+        "W2"
+      ]
+    }
+  ],
+  "documents": []
+}

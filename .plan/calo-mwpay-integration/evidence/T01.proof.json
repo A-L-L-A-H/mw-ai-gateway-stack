@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-mwpay-integration:W0/T01",
+  "code": "T01",
+  "parent_proof_hashes": [],
+  "commands": [
+    {
+      "cmd": "bun run typecheck",
+      "exit_code": 0,
+      "duration_ms": 3693,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\n"
+    },
+    {
+      "cmd": "bun run test",
+      "exit_code": 0,
+      "duration_ms": 20039,
+      "stdout_sha256": "331b21e93b235159c209e7cbce985e8e830f8cff4456d965107985e2dee9d9dc",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "bun test v1.4.5 (a7733435c)\n\n RUN  v5.1.2 Z:/RZ/repository/ecosystem/A-L-L-A-H/mw-ai-gateway-stack/apps/studio-web\n\n\n Test Files  5 passed (5)\n      Tests  19 passed (19)\n   Start at  21:14:38\n   Duration  2.82s (environment 65%, import 23%, tests 10%, transform 1%, worker 1%)\n\n\n"
+    }
+  ],
+  "diff_files": [
+    ".env.example",
+    ".plan/.brain/taskos.sqlite",
+    "apps/edge-api/src/config.ts",
+    "apps/edge-api/src/test/edge-api.test.ts",
+    "apps/studio-web/src/i18n/en.ts",
+    "apps/studio-web/src/i18n/id.ts",
+    "packages/calo-core/src/errors.ts",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-mwpay-integration/.leases.local.json",
+    ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md",
+    ".plan/calo-mwpay-integration/evidence/T01.proof.json",
+    ".plan/calo-mwpay-integration/manifest.json",
+    ".plan/calo-mwpay-integration/specs/W0.md",
+    ".plan/calo-mwpay-integration/waves/W0.json",
+    ".plan/memory/episodes.jsonl",
+    "apps/edge-api/src/lib/mw-pay.ts"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "T01 verification commands exit 0",
+      "satisfied": true
+    },
+    {
+      "criterion": "MW_PAY_ERROR is translated in both id and en dictionaries",
+      "satisfied": true
+    },
+    {
+      "criterion": "mw-pay client tests cover bearer token, idempotency key, decimal-string amounts, error envelope, and signature verification",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "human",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-07T14:14:41.393Z",
+  "envelope_sha256": "3610c4517e23ab88d0d1911714fa8c05a3825cb11bfc60d7174f743eb9ab2777"
+}

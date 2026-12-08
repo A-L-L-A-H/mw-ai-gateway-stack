@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T01",
+  "code": "I03",
+  "parent_proof_hashes": [],
+  "commands": [
+    {
+      "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'S256'",
+      "exit_code": 0,
+      "duration_ms": 389,
+      "stdout_sha256": "4b77c66dc40df6d35711f248e340383c500f9557d7d8aa08851fdf2f159e1d7b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:5:## 1. Authorization code flow with PKCE S256\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:10:2. Client computes `code_challenge = BASE64URL(SHA256(code_verifier))` and sends \r\n`code_challenge_method=S256`.\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:11:3. Authorization request includes `response_type=code`, `client_id`, `redirect_uri`, \r\n`scope`, `state`, `code_challenge`, and `code_chal"
+    },
+    {
+      "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'SameSite'",
+      "exit_code": 0,
+      "duration_ms": 354,
+      "stdout_sha256": "13233f12612366acf5816710a2d6235c3088fa2cb4f6ec12f770908bf74b7b8b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:30:- `SameSite=Lax`: default for top-level navigation. Use `SameSite=Strict` only if no \r\ncross-site return navigation is required. Do not use `SameSite=None` unless `Secure` is enabled and cross-site use is \r\nrequired.\r\n\r\n\r\n\n"
+    },
+    {
+      "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'revocation'",
+      "exit_code": 0,
+      "duration_ms": 393,
+      "stdout_sha256": "082671d79a7f536614ca1f0b56fba7f17943ab6d82b6aff6cb080f9317f909e8",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:1:# V8 OAuth2 PKCE, cookie, and token revocation handoff\r\ndocs\\V8-OAUTH2-PKCE-HANDOFF.md:3:V8 does not implement OAuth2 PKCE code. This document is the handoff contract for the \r\nnext implementation wave. It defines the authorization flow, cookie policy, revocation rules, environment keys, flip \r\norder, and rollback step. No real client secret, key, or token belong"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl",
+    "docs/V8-OAUTH2-PKCE-HANDOFF.md"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "Doc contains S256, SameSite, and revocation coverage",
+      "satisfied": true
+    },
+    {
+      "criterion": "evidence/I03.md written",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos verify I03 passes",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos complete I03 passes",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "standard",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T13:03:24.310Z",
+  "envelope_sha256": "bbc43b99fd918b130342873b1b588fb731e784a3e72c7f9c6fa1900d42e37fd3"
+}

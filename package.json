@@ -3,13 +3,18 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "test": "bun test packages/calo-core apps/edge-api && bun run --cwd apps/studio-web test",
     "typecheck": "bun run typecheck:core && bun run typecheck:edge-api && bun run typecheck:studio-web",
     "typecheck:core": "bunx tsc -p packages/calo-core/tsconfig.json --noEmit",
     "typecheck:edge-api": "bunx tsc -p apps/edge-api/tsconfig.json --noEmit",
     "typecheck:studio-web": "bunx tsc -p apps/studio-web/tsconfig.json --noEmit",
+    "test:v7": "bun run typecheck && bun test apps/edge-api packages/calo-core && bun --filter @calo/studio-web test",
     "build": "bun run typecheck && bun run test"
   },
   "devDependencies": {

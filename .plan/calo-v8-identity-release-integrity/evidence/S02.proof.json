@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T03",
+  "code": "S02",
+  "parent_proof_hashes": [
+    "519cc50845e83d9706b25a6f58e1e794efa4c4153ade4ff12c5cc0cbfc277923"
+  ],
+  "commands": [
+    {
+      "cmd": "bun run --cwd ../mw-web-avatar typecheck",
+      "exit_code": 0,
+      "duration_ms": 3599,
+      "stdout_sha256": "53848ae7c5bb337d7a0a2a9e029106e181a6522ce73b66a110ea0f224d96e421",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "@avatar/web typecheck: Exited with code 0\n\n"
+    },
+    {
+      "cmd": "powershell -NoProfile -Command \"if (Test-Path ../mw-web-avatar/packages/web/components/brand/hero.tsx) { exit 1 } else { exit 0 }\"",
+      "exit_code": 0,
+      "duration_ms": 1042,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02-hero.tsx.bak",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "hero.tsx decision recorded in evidence/S02.md",
+      "satisfied": true
+    },
+    {
+      "criterion": "ui.css decision recorded in evidence/S02.md",
+      "satisfied": true
+    },
+    {
+      "criterion": "avatar typecheck passes",
+      "satisfied": true
+    },
+    {
+      "criterion": "hero.tsx no longer present as untracked file",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "standard",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T13:22:23.014Z",
+  "envelope_sha256": "1eb3d3754435bb23c4abf2a8f4ee7c719b44c1db6a563882d588fddc9f60d36d"
+}

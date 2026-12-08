@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W2/T02",
+  "code": "P02",
+  "parent_proof_hashes": [
+    "9e068032350db81f7bb30b4a3a8dabf6ee94a265c1877622739bfb529804a8fe"
+  ],
+  "commands": [
+    {
+      "cmd": "bun scripts/calo-model-routes-sync.mjs --dry-run",
+      "exit_code": 0,
+      "duration_ms": 508,
+      "stdout_sha256": "5a22a8fcee1f88e657f4b2932542bb2c9f6eb42bc91ad6160526d15c36b7008e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "{\n  \"dbPath\": \"./calo-edge.db\",\n  \"canonical\": 12,\n  \"present\": 0,\n  \"missing\": [\n    \"calo-tuyul\",\n    \"calo-kilat\",\n    \"calo-santai\",\n    \"calo-baperan\",\n    \"calo-nembak\",\n    \"calo-preman\",\n    \"calo-sakti\",\n    \"calo-orang-dalem\",\n    \"joki-naskah\",\n    \"dukun-kode\",\n    \"adem-adab\",\n    \"penipu-halu\"\n  ],\n  \"drift\": [],\n  \"extra\": []\n}\ndry-run: no writes\n\n"
+    },
+    {
+      "cmd": "bun scripts/calo-model-routes-sync.mjs --apply",
+      "exit_code": 1,
+      "duration_ms": 462,
+      "stdout_sha256": "bfa7410c84ee1c72f0d6c2a88109e1be6f1c58c649ad8b69ee456cbe4470ff4d",
+      "stderr_sha256": "c6b0b6c006337cbf0d5f447ae213c6ed12c1eebd12483cff448d6b70b55d11bc",
+      "redacted_excerpt": "{\n  \"dbPath\": \"./calo-edge.db\",\n  \"canonical\": 12,\n  \"present\": 0,\n  \"missing\": [\n    \"calo-tuyul\",\n    \"calo-kilat\",\n    \"calo-santai\",\n    \"calo-baperan\",\n    \"calo-nembak\",\n    \"calo-preman\",\n    \"calo-sakti\",\n    \"calo-orang-dalem\",\n    \"joki-naskah\",\n    \"dukun-kode\",\n    \"adem-adab\",\n    \"penipu-halu\"\n  ],\n  \"drift\": [],\n  \"extra\": []\n}\n\nrefusing --apply without --backup-confirmed\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/P01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02-hero.tsx.bak",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl",
+    "scripts/calo-model-routes-sync.mjs"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "script exists at scripts/calo-model-routes-sync.mjs",
+      "satisfied": true
+    },
+    {
+      "criterion": "--dry-run idempotent and exits 0",
+      "satisfied": true
+    },
+    {
+      "criterion": "12 model_routes mappings handled",
+      "satisfied": true
+    },
+    {
+      "criterion": "evidence/P02.md written",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos verify P02 passes",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos complete P02 passes",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "human",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T13:26:25.872Z",
+  "envelope_sha256": "e90e21cb1472a90d21b7a34329663a890938397af63979f1922e564de1758151"
+}

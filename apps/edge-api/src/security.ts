@@ -45,9 +45,11 @@ const ISSUER = 'calo';
 const AUDIENCE = 'calo-studio';
 
 export async function signSession(claims: SessionClaims, config: { jwtSecret: string }, ttl = '7d'): Promise<string> {
+  // jti keeps concurrent logins from minting identical tokens (same sub/role/iat within one second).
   return new SignJWT({ role: claims.role, ...(claims.scope ? { scope: claims.scope } : {}) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(claims.sub)
+    .setJti(randomBytes(16).toString('hex'))
     .setIssuedAt()
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
@@ -91,8 +93,19 @@ export async function requireUser(request: { headers: Record<string, unknown> },
   // mw-identity RS256 tokens take precedence; CALO's HS256 sessions remain valid.
   const identityClaims = await verifyIdentityToken(token, config).catch(() => null);
   if (identityClaims) {
-    const local = resolveIdentityUser(db, identityClaims);
-    return { sub: local.userId, role: 'USER', tenant_id: local.tenantId };
+    if (identityClaims.machine || identityClaims.tokenType === 'id') {
+      fail(401, 'AUTH_UNAUTHORIZED', 'Authentication required');
+    }
+    let local: { userId: string; tenantId: string };
+    try {
+      local = resolveIdentityUser(db, identityClaims);
+    } catch {
+      fail(401, 'AUTH_UNAUTHORIZED', 'Invalid identity binding');
+    }
+    // mw-identity roles are tenant-scoped. Only its platform-admin flag grants
+    // CALO's global ADMIN role; owner/admin in one tenant stay regular users here.
+    const role = identityClaims.platformAdmin ? 'ADMIN' : 'USER';
+    return { sub: local.userId, role, tenant_id: local.tenantId };
   }
 
   try {
@@ -137,8 +150,8 @@ export function claimBootstrapLock(db: Db): boolean {
 export async function ensureAdminFromEnv(db: Db, email: string | null, password: string | null): Promise<void> {
   if (!email || !password) return;
   if (password.length < 12) throw new Error('CALO_ADMIN_PASSWORD must be at least 12 characters');
+  const hash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
   const upsert = db.transaction(() => {
-    const hash = Bun.password.hashSync(password, { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
     db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, created_at)
       VALUES (?, ?, ?, 'ADMIN', 'SINDIKAT', ?)
       ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, role = 'ADMIN'`)

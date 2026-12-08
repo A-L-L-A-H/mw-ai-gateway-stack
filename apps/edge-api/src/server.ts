@@ -10,7 +10,7 @@ import { buildErrorEnvelope } from '@calo/core';
 import type { AppConfig } from './config.ts';
 import { loadConfig } from './config.ts';
 import { openDatabase, type Db } from './db.ts';
-import { HttpError, hashApiKey, sha256 } from './security.ts';
+import { HttpError, hashApiKey, sha256, ensureAdminFromEnv } from './security.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerOpenAiRoutes } from './routes/openai.ts';
 import { registerStudioRoutes } from './routes/studio.ts';
@@ -22,6 +22,36 @@ const VENDOR_TEXT = /omn(iroute|i[-_ ]route)|omniroute|magpie|freellmapi|ollama|
 
 function stripInternal(value: string): string {
   return value.replace(VENDOR_TEXT, 'CALO');
+}
+const ADMIN_ROUTE_PASSTHROUGH_KEYS = new Set(['primaryRoute', 'fallbackRoutes']);
+
+function stripValue(value: unknown, allowKeys: ReadonlySet<string> | null): unknown {
+  if (typeof value === 'string') return stripInternal(value);
+  if (Array.isArray(value)) return value.map((item) => stripValue(item, allowKeys));
+  if (value && typeof value === 'object') {
+    const output: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (VENDOR_HEADER.test(key) || ['system_fingerprint', 'service_tier', 'provider', 'vendor', 'upstream', 'backend', 'engine'].includes(key)) continue;
+      // Preserve Midtrans Snap redirect URLs; VENDOR_TEXT replaces generic URLs with 'CALO'.
+      if (key === 'checkoutUrl' && typeof item === 'string' && /^https:\/\/app(?:\.sandbox)?\.midtrans\.com\/\S+$/.test(item)) {
+        output[key] = item;
+        continue;
+      }
+      // Key-aware admin passthrough: opaque upstream route names are admin-only
+      // configuration data, never leaked on public or error paths.
+      if (allowKeys?.has(key) && (typeof item === 'string' || Array.isArray(item))) {
+        output[key] = item;
+        continue;
+      }
+      output[key] = stripValue(item, allowKeys);
+    }
+    return output;
+  }
+  return value;
+}
+
+function stripValueStrict<T>(value: T): T {
+  return stripValue(value, null) as T;
 }
 
 export interface AppOptions {
@@ -75,9 +105,9 @@ export async function buildApp(options: AppOptions = {}) {
     if (error instanceof HttpError) {
       if (error.status === 429) {
         reply.header('Retry-After', '60');
-        return reply.code(429).send(stripValue(error.envelope));
+        return reply.code(429).send(stripValueStrict(error.envelope));
       }
-      return reply.code(error.status).send(stripValue(error.envelope));
+      return reply.code(error.status).send(stripValueStrict(error.envelope));
     }
     const typed = error as Error & { statusCode?: number };
     const status = typeof typed.statusCode === 'number' && typed.statusCode >= 400 && typed.statusCode < 600 ? typed.statusCode : 500;
@@ -98,7 +128,9 @@ export async function buildApp(options: AppOptions = {}) {
     if (typeof payload === 'string') {
       try {
         const parsed = JSON.parse(payload);
-        return JSON.stringify(stripValue(parsed));
+        const routeUrl = _request.routeOptions?.url;
+        const adminPassthrough = reply.statusCode === 200 && typeof routeUrl === 'string' && routeUrl.startsWith('/api/admin/models');
+        return JSON.stringify(stripValue(parsed, adminPassthrough ? ADMIN_ROUTE_PASSTHROUGH_KEYS : null));
       } catch {
         return stripInternal(payload);
       }
@@ -187,8 +219,8 @@ export async function buildApp(options: AppOptions = {}) {
   registerAdminRoutes(app, db, config);
 
   app.addHook('onReady', async () => {
-    if (config.adminEmail && config.adminPassword && config.adminPassword.length < 12) {
-      throw new Error('CALO_ADMIN_PASSWORD must be at least 12 characters');
+    if (config.adminEmail && config.adminPassword) {
+      await ensureAdminFromEnv(db, config.adminEmail, config.adminPassword);
     }
   });
 
@@ -205,25 +237,6 @@ function apiKey(request: { headers: Record<string, unknown> }): string | null {
 
 function genericMessage(code: string): string {
   return code === 'INTERNAL_ERROR' ? 'Internal error' : 'Not found';
-}
-
-function stripValue<T>(value: T): T {
-  if (typeof value === 'string') return stripInternal(value) as T;
-  if (Array.isArray(value)) return value.map(stripValue) as T;
-  if (value && typeof value === 'object') {
-    const output: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
-      if (VENDOR_HEADER.test(key) || ['system_fingerprint', 'service_tier', 'provider', 'vendor', 'upstream', 'backend', 'engine'].includes(key)) continue;
-      // Preserve Midtrans Snap redirect URLs; VENDOR_TEXT replaces generic URLs with 'CALO'.
-      if (key === 'checkoutUrl' && typeof item === 'string' && /^https:\/\/app(?:\.sandbox)?\.midtrans\.com\/\S+$/.test(item)) {
-        output[key] = item;
-        continue;
-      }
-      output[key] = stripValue(item);
-    }
-    return output as T;
-  }
-  return value;
 }
 
 if (import.meta.main) {

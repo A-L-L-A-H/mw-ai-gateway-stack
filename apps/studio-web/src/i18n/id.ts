@@ -169,6 +169,7 @@ export const id = {
     UPSTREAM_UNAVAILABLE: 'Upstream sedang tidak tersedia.',
     UPSTREAM_TIMEOUT: 'Upstream kehabisan waktu.',
     UPSTREAM_RATE_LIMITED: 'Upstream kena rate limit.',
+    MW_PAY_ERROR: 'Layanan pembayaran menolak permintaan.',
     INTERNAL_ERROR: 'Ada yang salah di sisi kami. Coba lagi.',
     'flow.error.versionUnsupported': 'Versi alur tidak didukung.',
     'flow.error.nodeCount': 'Alur butuh 2–64 node.',

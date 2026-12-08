@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T04",
+  "code": "S03",
+  "parent_proof_hashes": [],
+  "commands": [
+    {
+      "cmd": "git ls-tree -r --name-only origin/dev | Select-String '.github/'",
+      "exit_code": 0,
+      "duration_ms": 428,
+      "stdout_sha256": "3d0a87283b002b9b2602c13a31341d97a90bbca3d009be6b99f381d4e6629017",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\r\n.github/workflows/ci.yml\r\n\r\n\r\n\n"
+    },
+    {
+      "cmd": "git ls-tree -r --name-only origin/dev | Select-String '.github/'",
+      "exit_code": 0,
+      "duration_ms": 408,
+      "stdout_sha256": "3d0a87283b002b9b2602c13a31341d97a90bbca3d009be6b99f381d4e6629017",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\r\n.github/workflows/ci.yml\r\n\r\n\r\n\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".github/dependabot.yml",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.md",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "Checkout action pinned to major version in both repos",
+      "satisfied": true
+    },
+    {
+      "criterion": "dependabot.yml tracked in both repos",
+      "satisfied": true
+    },
+    {
+      "criterion": "evidence/S03.md written",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "human",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T13:17:39.279Z",
+  "envelope_sha256": "205bf65e5da445f90b884692be9fc7b934664a73b45ac6c815a38cf256d5f325"
+}

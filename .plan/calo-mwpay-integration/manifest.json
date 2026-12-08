@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-mwpay-integration",
+  "title": "CALO mw-pay service integration",
+  "repo": {
+    "org": "local",
+    "name": "repo",
+    "target_branch": "main"
+  },
+  "adr_file": ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md",
+  "execution_policy": {
+    "max_attempts_per_task": 3,
+    "default_model_tier": "fast",
+    "escalation_chain": [
+      "fast",
+      "standard",
+      "deep",
+      "human"
+    ],
+    "require_clean_scope": true,
+    "auto_commit": false
+  },
+  "projections": {
+    "github_fold_mode": "wave",
+    "taskos_project": "calo-mwpay-integration",
+    "orm_project_code": "calo-mwpay-integration"
+  },
+  "waves": [
+    {
+      "id": "W0",
+      "title": "mw-pay service client and configuration",
+      "wave_file": ".plan/calo-mwpay-integration/waves/W0.json",
+      "spec_file": ".plan/calo-mwpay-integration/specs/W0.md",
+      "depends_on": []
+    },
+    {
+      "id": "W1",
+      "title": "mw-pay billing integration wiring",
+      "wave_file": ".plan/calo-mwpay-integration/waves/W1.json",
+      "spec_file": ".plan/calo-mwpay-integration/specs/W1.md",
+      "depends_on": [
+        "W0"
+      ]
+    }
+  ],
+  "documents": []
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-mwpay-integration",
+  "wave_id": "W1",
+  "title": "mw-pay billing integration wiring",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-mwpay-integration:W1/T03",
+      "code": "T03",
+      "kind": "task",
+      "title": "Wire billing top-up: mw-pay journal + CALO internal journal + topup_events update",
+      "lifecycle": {
+        "status": "todo",
+        "delivery_stage": "local",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          "apps/edge-api/src/routes/billing.ts"
+        ],
+        "owner_globs": [],
+        "invariants": [],
+        "do_not": [
+          "Never modify files outside owner_files/owner_globs"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-mwpay-integration/specs/W1.md"
+        ],
+        "adr_files": [
+          ".plan/calo-mwpay-integration/ADR-001-calo-mwpay-integration.md"
+        ],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run typecheck && bun run test",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "invoiceId stored in topup_events"
+        ]
+      },
+      "projections": {
+        "taskos_code": "T03"
+      }
+    }
+  ]
+}

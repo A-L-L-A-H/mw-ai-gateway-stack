@@ -1,0 +1,206 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import Link from "next/link";
+import { ArrowUpRight as ArrowUpRightIcon } from "lucide-react";
+import { localizedPath, messages, type Locale } from "@/lib/i18n";
+import { LivingHeroHeadline } from "@/components/brand/avatar-motion";
+
+const HERO_VARIANTS = {
+  en: [
+    {
+      headline: ["A LITTLE ROGUE,", "STILL GETS THE", "JOB DONE."],
+      sub: 'From moody Wi-Fi and private servers to custom apps and the odd jobs that make other teams suddenly go "Away". Playful on the surface, serious about keeping your trust.',
+      cta: "See our toys",
+    },
+    {
+      headline: ["WE BREAK THINGS.", "THEN FIX THEM", "BETTER."],
+      sub: "Chaos is our medium. Order is our deliverable. We untangle the mess other vendors call 'enterprise architecture.'",
+      cta: "Watch us work",
+    },
+    {
+      headline: ["YOUR ROUTER", "HAS SECRETS.", "WE READ THEM", "POLITELY."],
+      sub: "RADAR reads the patterns without crossing ethical lines. Your Wi-Fi has receipts. We help you cash them in.",
+      cta: "Meet RADAR",
+    },
+    {
+      headline: ["CHAOS IS OUR", "MEDIUM.", "ORDER IS OUR", "DELIVERABLE."],
+      sub: "We build tools people actually enjoy using. No 80-slide theater. Just clean hands, real work that holds up.",
+      cta: "See our toys",
+    },
+  ],
+  id: [
+    {
+      headline: ["AGAK NAKAL,", "TAPI KERJAAN", "BENERAN KELAR."],
+      sub: "Dari Wi-Fi yang hobi ngambek, server rumah sendiri, bikin app, sampai kasus nyeleneh yang bikin tim lain mendadak hilang sinyal. Gaya santai, tapi kerjaan serius.",
+      cta: "Intip mainan kami",
+    },
+    {
+      headline: ["KAMI HANCURKAN.", "LALU BENERIN", "LEBIH BAIK."],
+      sub: "Kecacauan adalah medium kami. Kerapian adalah hasil kami. Kami rapikan kacau yang vendor lain sebut 'arsitektur enterprise'.",
+      cta: "Lihat kami kerja",
+    },
+    {
+      headline: ["ROUTER LO", "PUNYA RAHASIA.", "KAMI BACA", "DENGAN SOPAN."],
+      sub: "RADAR baca pola jaringan tanpa nglanggar adab. Wi-Fi lo punya bukti. Kami bantu cairin.",
+      cta: "Kenalin RADAR",
+    },
+    {
+      headline: [
+        "KECACAUAN ADALAH",
+        "MEDIUM KAMI.",
+        "KERAPIAN ADALAH",
+        "HASIL KAMI.",
+      ],
+      sub: "Kami bikin alat yang beneran orang suka pakai. Nggak drama 80 slide. Cuma tangan bersih, kerjaan kelar.",
+      cta: "Intip mainan kami",
+    },
+  ],
+} as const;
+
+interface HeroProps {
+  locale: Locale;
+}
+
+export function Hero({ locale }: HeroProps) {
+  const [variantIndex, setVariantIndex] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  const variants = HERO_VARIANTS[locale];
+  const current = variants[variantIndex];
+  const t = messages[locale].home;
+
+  // pick random variant on first visit, persist in sessionStorage
+  useEffect(() => {
+    setMounted(true);
+    if (typeof window === "undefined") return;
+    const seen = sessionStorage.getItem("avatar_hero_variant");
+    if (!seen) {
+      const randomIndex = Math.floor(Math.random() * variants.length);
+      setVariantIndex(randomIndex);
+      sessionStorage.setItem("avatar_hero_variant", String(randomIndex));
+    } else {
+      setVariantIndex(Number(seen));
+    }
+  }, []);
+
+  // rotate every 15s
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setIsTransitioning(true);
+      setTimeout(() => {
+        setVariantIndex((prev) => (prev + 1) % variants.length);
+        setIsTransitioning(false);
+      }, 300);
+    }, 15000);
+    return () => clearInterval(interval);
+  }, []);
+
+  if (!mounted) {
+    return <section className="hero-section" aria-label="Hero" />;
+  }
+
+  const ArrowUpRightIcon = ({
+    size,
+    ...props
+  }: { size?: number } & React.SVGProps<SVGSVGElement>) => (
+    <svg
+      {...props}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      width={size}
+      height={size}
+    >
+      <path d="M18 15l-6-6-6 6" />
+    </svg>
+  );
+
+  return (
+    <section className="hero-section" aria-label="Hero">
+      <motion.div
+        key={`hero-${variantIndex}`}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="hero-content"
+      >
+        <div className="hero-meta">
+          <span className="mono-label">{t.eyebrow}</span>
+          <span>{messages[locale].open}</span>
+        </div>
+
+        <div className="hero-main">
+          <LivingHeroHeadline lines={current.headline} />
+        </div>
+
+        <p className="hero-sub">{current.sub}</p>
+        <div className="hero-actions">
+          <Link
+            className="button button-dark magnetic"
+            href={localizedPath(locale, "products")}
+          >
+            {current.cta}
+            <ArrowUpRightIcon size={17} />
+          </Link>
+          <Link className="text-link" href={localizedPath(locale, "contact")}>
+            {t.weird}
+            <ArrowUpRightIcon size={16} />
+          </Link>
+        </div>
+      </motion.div>
+
+      <section className="hero-features" aria-label="Feature highlights">
+        <div className="feature-grid">
+          {[
+            {
+              label: { en: "Lightning Fast", id: "Cepat Kilat" },
+              desc: { en: "Sub-second inference", id: "Inferensi Sub-Detik" },
+            },
+            {
+              label: { en: "Privacy First", id: "Privasi Utama" },
+              desc: { en: "Your data stays yours", id: "Data Tetap Milikmu" },
+            },
+            {
+              label: { en: "Local-First", id: "Lokal Dulu" },
+              desc: { en: "Runs on your gear", id: "Jalan di Perangkatmu" },
+            },
+            {
+              label: { en: "Mixture-of-Experts", id: "Mixture-of-Experts" },
+              desc: { en: "5 specialist personas", id: "5 Persona Spesialis" },
+            },
+            {
+              label: { en: "Network Native", id: "Native Jaringan" },
+              desc: { en: "MikroTik native", id: "Native MikroTik" },
+            },
+            {
+              label: { en: "OpenAI Compatible", id: "Kompatibel OpenAI" },
+              desc: { en: "Drop-in replacement", id: "Ganti Langsung" },
+            },
+          ].map((item, i) => (
+            <motion.div
+              key={i}
+              className="feature-card"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                delay: 0.3 + i * 0.08,
+                duration: 0.5,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+            >
+              <h4>{item.label[locale === "id" ? "id" : "en"]}</h4>
+              <p>{item.desc[locale === "id" ? "id" : "en"]}</p>
+            </motion.div>
+          ))}
+        </div>
+      </section>
+    </section>
+  );
+}
