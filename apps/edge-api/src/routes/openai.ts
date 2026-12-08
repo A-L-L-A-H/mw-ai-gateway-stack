@@ -63,6 +63,9 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     } else if (rawKey) {
       const identityClaims = await verifyIdentityToken(rawKey, config).catch(() => null);
       if (identityClaims) {
+        // Match requireUser(): machine/m2m and ID tokens are never valid for
+        // chat completions, even when presented as a Bearer API key.
+        if (identityClaims.machine || identityClaims.tokenType === 'id') fail(401, 'AUTH_UNAUTHORIZED', 'Authentication required');
         userId = resolveIdentityUser(db, identityClaims).userId;
       } else {
         const key = db.prepare('SELECT id, user_id, banned, revoked_at, scope FROM api_keys WHERE key_hash = ?').get(sha256(rawKey)) as
@@ -102,7 +105,6 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
       const guard = flowGuardPrompt(db, alias, userId);
       return guard ? [{ role: 'system' as const, content: guard }, ...body.messages] : body.messages;
     })() : body.messages;
-    const payload = { ...body, messages: effectiveMessages } as typeof body;
     const estimatedPromptTokens = countTokens(effectiveMessages.map((m) => m.content ?? '').join(''));
 
     if (!isConfigured(db, config)) {
@@ -114,15 +116,28 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
       }));
     }
 
+    // Clamp explicitly small token budgets before preauthorize so the hold is
+    // never computed from a value below the minimum we are willing to serve.
+    // An absent request still uses preauthorize()'s own default.
+    const requestedMaxTokens = body.max_tokens ?? body.max_completion_tokens;
+    const boundedRequestTokens = requestedMaxTokens === undefined ? undefined : Math.max(16, requestedMaxTokens);
     let holdMicroIdr: bigint;
+    let heldMaxTokens: number;
     try {
-      ({ holdMicroIdr } = preauthorize(db, userId, publicModel, tier as never, body.max_tokens ?? body.max_completion_tokens, requestId, estimatedPromptTokens));
+      ({ holdMicroIdr, maxTokens: heldMaxTokens } = preauthorize(db, userId, publicModel, tier as never, boundedRequestTokens, requestId, estimatedPromptTokens));
     } catch (error) {
       const msg = error instanceof Error ? error.message : '';
       if (msg === 'daily quota exhausted') fail(429, 'QUOTA_EXCEEDED', 'Daily quota exhausted', requestId);
       if (msg === 'insufficient balance' || msg === 'wallet overdrawn') fail(402, 'INSUFFICIENT_BALANCE', 'Insufficient balance', requestId);
       throw error;
     }
+    // The engine payload must never ask for more completion tokens than the
+    // amount the wallet actually held at preauthorization time.
+    const payload = {
+      ...body,
+      ...(requestedMaxTokens === undefined ? {} : { max_tokens: heldMaxTokens, max_completion_tokens: heldMaxTokens }),
+      messages: effectiveMessages,
+    } as typeof body;
     const controller = new AbortController();
     const onClientClose = () => controller.abort();
     reply.raw.on('close', onClientClose);
@@ -214,7 +229,14 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     } catch (error) {
       reply.raw.removeListener('close', onClientClose);
       refundHold(db, { userId, requestId });
-      throw error;
+      if (error instanceof HttpError) throw error;
+      // Raw upstream/vendor errors never escape: always a clean CALO envelope.
+      throw new HttpError(502, buildErrorEnvelope({
+        code: 'UPSTREAM_UNAVAILABLE',
+        message: 'Upstream unavailable',
+        messageKey: 'error.upstream_unavailable',
+        requestId,
+      }));
     }
     reply.raw.removeListener('close', onClientClose);
     const settled = settle(db, {

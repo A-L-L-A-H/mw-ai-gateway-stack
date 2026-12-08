@@ -18,6 +18,8 @@ export interface IdentityClaims {
   machine: boolean;
   /** typ claim from the issuer: access, id or session. */
   tokenType: string | null;
+  /** Email verified claim from the issuer. */
+  emailVerified?: boolean;
 }
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -66,11 +68,22 @@ export async function verifyIdentityToken(token: string, config: AppConfig): Pro
       platformAdmin: payload.padmin === true,
       machine: payload.m2m === true || payload.role === 'service',
       tokenType: typeof payload.typ === 'string' ? payload.typ : null,
+      emailVerified: payload.email_verified === true,
     };
   } catch {
     return null;
   }
 }
+
+/** Precomputed dummy argon2id hash for JIT user creation (avoids per-request 64 MiB blocking hash). */
+const DUMMY_PASSWORD_HASH = (() => {
+  const dummySecret = randomBytes(32).toString('base64url');
+  return Bun.password.hashSync(dummySecret, {
+    algorithm: 'argon2id',
+    memoryCost: 4096,
+    timeCost: 1,
+  });
+})();
 
 /** Maps an mw-identity subject onto a local CALO user row, storing tenant_id. */
 export function resolveIdentityUser(db: Db, claims: IdentityClaims): { userId: string; tenantId: string } {
@@ -84,10 +97,18 @@ export function resolveIdentityUser(db: Db, claims: IdentityClaims): { userId: s
   }
 
   if (claims.email) {
-    const byEmail = db.prepare('SELECT id, tenant_id FROM users WHERE email = ?').get(claims.email.toLowerCase()) as { id: string; tenant_id: string | null } | undefined;
+    const byEmail = db.prepare('SELECT id, tenant_id, role FROM users WHERE email = ?').get(claims.email.toLowerCase()) as { id: string; tenant_id: string | null; role: string } | undefined;
     if (byEmail) {
       if (byEmail.tenant_id && byEmail.tenant_id !== claims.tenantId) {
         throw new Error('identity tenant does not match the existing user binding');
+      }
+      // Prevent ADMIN account takeover via unverified email auto-bind
+      if (byEmail.role === 'ADMIN') {
+        throw new Error('ADMIN account cannot be bound via identity provider email');
+      }
+      // For non-admin local users, require emailVerified before binding by email
+      if (claims.emailVerified !== true) {
+        throw new Error('Email not verified by identity provider; cannot bind to existing account');
       }
       db.prepare('UPDATE users SET identity_subject = ?, tenant_id = ? WHERE id = ?')
         .run(claims.sub, claims.tenantId, byEmail.id);
@@ -97,13 +118,8 @@ export function resolveIdentityUser(db: Db, claims: IdentityClaims): { userId: s
 
   const id = newId();
   const email = (claims.email ?? `${claims.sub}@identity.local`).toLowerCase();
-  const passwordHash = Bun.password.hashSync(randomBytes(24).toString('base64url'), {
-    algorithm: 'argon2id',
-    memoryCost: 65536,
-    timeCost: 3,
-  });
   db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, tenant_id, identity_subject, created_at)
     VALUES (?, ?, ?, 'USER', 'PENGANGGURAN', ?, ?, ?)`)
-    .run(id, email, passwordHash, claims.tenantId, claims.sub, nowIso());
+    .run(id, email, DUMMY_PASSWORD_HASH, claims.tenantId, claims.sub, nowIso());
   return { userId: id, tenantId: claims.tenantId };
 }

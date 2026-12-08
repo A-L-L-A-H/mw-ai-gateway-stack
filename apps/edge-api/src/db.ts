@@ -174,6 +174,8 @@ function migrate(db: Db): void {
   if (!hasColumn('users', 'identity_subject')) db.run('ALTER TABLE users ADD COLUMN identity_subject TEXT');
   db.run('CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id)');
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS uq_users_identity_subject ON users(identity_subject) WHERE identity_subject IS NOT NULL');
+  db.run("UPDATE model_routes SET primary_route = 'Qwen/' || SUBSTR(primary_route, 6) WHERE primary_route LIKE 'CALO/Qwen%'");
+  db.run("UPDATE model_routes SET primary_route = 'llama3.2:1b' WHERE primary_route IN ('CALO3.2:1b', 'CALO/CALO3.2:1b')");
 }
 
 export function newId(): string {

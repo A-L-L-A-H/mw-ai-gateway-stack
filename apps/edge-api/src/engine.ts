@@ -91,8 +91,8 @@ export async function checkEngine(db: Db, config: AppConfig): Promise<{ ok: bool
         signal: AbortSignal.timeout(Math.min(current.timeoutMs, 5_000)),
       }),
     ]);
-    // Magpie exposes /v1/models without /healthz (404), whereas OmniRoute served /healthz.
-    const ok = models.ok && (health === null || health.ok || health.status === 404);
+    // Magpie exposes /v1/models without /healthz (404), and rejects Bearer on /healthz with 401.
+    const ok = models.ok && (health === null || health.ok || health.status === 404 || health.status === 401);
     const result = { ok, latencyMs: Date.now() - started, statusCode: health && health.status !== 404 ? health.status : models.status, checkedAt };
     db.prepare('INSERT OR REPLACE INTO engine_health (id, ok, latency_ms, status_code, checked_at) VALUES (1, ?, ?, ?, ?)')
       .run(ok ? 1 : 0, result.latencyMs, result.statusCode, checkedAt);
