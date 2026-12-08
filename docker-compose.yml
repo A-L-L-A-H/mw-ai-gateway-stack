@@ -36,7 +36,7 @@ services:
     networks:
       - ai-gateway-net
     healthcheck:
-      test: ['CMD', '/magpie', 'healthcheck']
+      test: ['CMD-SHELL', 'curl -s --max-time 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:3430/ | grep -qE "^(200|302|401)"']
       interval: 15s
       timeout: 5s
       retries: 3
