@@ -24,11 +24,12 @@ import {
 
 describe('catalog', () => {
   test('all 8 native models are present with unique ids and bilingual metadata', () => {
-    expect(MODEL_IDS).toHaveLength(8);
-    expect(new Set(MODEL_IDS).size).toBe(8);
+    expect(MODEL_IDS).toHaveLength(12);
+    expect(new Set(MODEL_IDS).size).toBe(12);
     expect(MODEL_IDS).toEqual([
       'calo-tuyul', 'calo-kilat', 'calo-santai', 'calo-baperan',
       'calo-nembak', 'calo-preman', 'calo-sakti', 'calo-orang-dalem',
+      'joki-naskah', 'dukun-kode', 'adem-adab', 'penipu-halu',
     ]);
     for (const id of MODEL_IDS) {
       const model = CALO_MODELS[id];
@@ -43,6 +44,21 @@ describe('catalog', () => {
     expect(getModel('calo-sakti').speedTps).toBe(75);
     expect(isModelId('calo-tuyul')).toBe(true);
     expect(isModelId('gpt-anything')).toBe(false);
+    // isModelId for new aliases
+    expect(isModelId('joki-naskah')).toBe(true);
+    expect(isModelId('dukun-kode')).toBe(true);
+    expect(isModelId('adem-adab')).toBe(true);
+    expect(isModelId('penipu-halu')).toBe(true);
+    // findModel returns entry with matching id
+    expect(getModel('joki-naskah').id).toBe('joki-naskah');
+    expect(getModel('dukun-kode').id).toBe('dukun-kode');
+    expect(getModel('adem-adab').id).toBe('adem-adab');
+    expect(getModel('penipu-halu').id).toBe('penipu-halu');
+    // tier equals the donor model's tier
+    expect(getModel('joki-naskah').tier).toBe('Free & All Tiers');  // donor: calo-tuyul
+    expect(getModel('dukun-kode').tier).toBe('All Tiers');  // donor: calo-kilat
+    expect(getModel('adem-adab').tier).toBe('All Tiers');  // donor: calo-santai
+    expect(getModel('penipu-halu').tier).toBe('All Tiers');  // donor: calo-baperan
   });
 
   test('tier limits match the spec', () => {
@@ -79,7 +95,8 @@ describe('money', () => {
 
   test('token cost uses BigInt micro-IDR rates and rounds up per token', () => {
     expect(calculateTokenCostMicro('calo-preman', 1_000_000, 1_000_000)).toBe(
-      idrToMicro(2_500) + idrToMicro(5_000));
+      idrToMicro(2_500) + idrToMicro(5_000)
+    );
     expect(calculateTokenCostMicro('calo-tuyul', 999, 999)).toBe(0n);
     expect(calculateTokenCostMicro('calo-kilat', 1, 1)).toBe(500n + 1_000n);
     expect(calculateTokenCostMicro('calo-orang-dalem', 500_000, 0)).toBe(idrToMicro(11_000));
@@ -225,7 +242,7 @@ describe('flow layout', () => {
       ],
     };
     const layout = layoutFlowGraph(branched);
-    const positions = new Map(layout.nodes.map((n) => [n.id, `${n.x},${n.y}`]));
+    const positions = new Map(layout.nodes.map((n) => [n.id, n.x + ',' + n.y]));
     expect(positions.get('trigger')).toBe('0,0');
     expect(positions.get('a')).toBe('280,0');
     expect(positions.get('b')).toBe('280,160');

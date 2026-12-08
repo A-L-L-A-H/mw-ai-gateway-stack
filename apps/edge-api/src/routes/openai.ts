@@ -81,7 +81,7 @@ export function registerOpenAiRoutes(app: FastifyInstance, db: Db, config: AppCo
     if (user) tier = user.tier;
 
     const alias = body.model.startsWith('flow:') ? body.model.slice(5) : null;
-    let chain: { modelId: 'calo-tuyul' | 'calo-kilat' | 'calo-santai' | 'calo-baperan' | 'calo-nembak' | 'calo-preman' | 'calo-sakti' | 'calo-orang-dalem'; timeoutMs: number }[];
+    let chain: { modelId: 'calo-tuyul' | 'calo-kilat' | 'calo-santai' | 'calo-baperan' | 'calo-nembak' | 'calo-preman' | 'calo-sakti' | 'calo-orang-dalem' | 'joki-naskah' | 'dukun-kode' | 'adem-adab' | 'penipu-halu'; timeoutMs: number }[];
     let publicModel: typeof chain[number]['modelId'];
     try {
       chain = alias ? resolveFlowModels(db, alias, userId) : [{ modelId: body.model as typeof publicModel, timeoutMs: config.engineTimeoutMs }];

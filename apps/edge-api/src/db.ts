@@ -143,6 +143,25 @@ export function openDatabase(path: string): Db {
     );
   `);
   migrate(db);
+
+  /* Idempotent seed: populate model_routes if empty */
+  db.prepare(`
+    INSERT INTO model_routes (model_id, enabled, primary_route, fallback_routes_json, retail_input_micro_idr_per_million, retail_output_micro_idr_per_million, cogs_input_micro_idr_per_million, cogs_output_micro_idr_per_million)
+    VALUES
+      ('calo-tuyul', 1, 'google', '[]', 0, 0, 0, 0),
+      ('calo-kilat', 1, 'nvidia', '[]', 0, 0, 0, 0),
+      ('calo-santai', 1, 'elabs', '[]', 0, 0, 0, 0),
+      ('calo-baperan', 1, 'freellmapi', '[]', 0, 0, 0, 0),
+      ('calo-nembak', 1, 'ollama', '[]', 0, 0, 0, 0),
+      ('calo-preman', 1, 'nvidia', '[]', 0, 0, 0, 0),
+      ('calo-sakti', 1, 'google', '[]', 0, 0, 0, 0),
+      ('calo-orang-dalem', 1, 'google', '[]', 0, 0, 0, 0),
+      ('joki-naskah', 1, 'google', '[]', 0, 0, 0, 0),
+      ('dukun-kode', 1, 'nvidia', '[]', 0, 0, 0, 0),
+      ('adem-adab', 1, 'elabs', '[]', 0, 0, 0, 0),
+      ('penipu-halu', 1, 'freellmapi', '[]', 0, 0, 0, 0)
+    ON CONFLICT(model_id) DO NOTHING;
+  `).run();
   return db;
 }
 
