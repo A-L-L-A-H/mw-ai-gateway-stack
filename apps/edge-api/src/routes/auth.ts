@@ -81,15 +81,6 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db, config: AppConf
     return { ok: true, email: body.email.toLowerCase() };
   });
 
-  // Admin upsert at startup; the password is never logged.
-  if (config.adminEmail && config.adminPassword) {
-    if (config.adminPassword.length < 12) throw new Error('CALO_ADMIN_PASSWORD must be at least 12 characters');
-    const hash = Bun.password.hashSync(config.adminPassword, { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
-    db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, created_at) VALUES (?, ?, ?, 'ADMIN', 'SINDIKAT', ?)
-      ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, role = 'ADMIN'`)
-      .run(newId(), config.adminEmail.toLowerCase(), hash, nowIso());
-  }
-
   app.get('/api/admin/tenants', async (request) => {
     requireAdmin(await requireUser(request, db, config));
     return db.prepare(`SELECT id, email, role, tier, balance_micro_idr, overdraft_flagged, created_at FROM users ORDER BY created_at DESC`)

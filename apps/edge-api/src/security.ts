@@ -45,9 +45,11 @@ const ISSUER = 'calo';
 const AUDIENCE = 'calo-studio';
 
 export async function signSession(claims: SessionClaims, config: { jwtSecret: string }, ttl = '7d'): Promise<string> {
+  // jti keeps concurrent logins from minting identical tokens (same sub/role/iat within one second).
   return new SignJWT({ role: claims.role, ...(claims.scope ? { scope: claims.scope } : {}) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(claims.sub)
+    .setJti(randomBytes(16).toString('hex'))
     .setIssuedAt()
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
@@ -148,8 +150,8 @@ export function claimBootstrapLock(db: Db): boolean {
 export async function ensureAdminFromEnv(db: Db, email: string | null, password: string | null): Promise<void> {
   if (!email || !password) return;
   if (password.length < 12) throw new Error('CALO_ADMIN_PASSWORD must be at least 12 characters');
+  const hash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
   const upsert = db.transaction(() => {
-    const hash = Bun.password.hashSync(password, { algorithm: 'argon2id', memoryCost: 65536, timeCost: 3 });
     db.prepare(`INSERT INTO users (id, email, password_hash, role, tier, created_at)
       VALUES (?, ?, ?, 'ADMIN', 'SINDIKAT', ?)
       ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, role = 'ADMIN'`)

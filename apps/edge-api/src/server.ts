@@ -10,7 +10,7 @@ import { buildErrorEnvelope } from '@calo/core';
 import type { AppConfig } from './config.ts';
 import { loadConfig } from './config.ts';
 import { openDatabase, type Db } from './db.ts';
-import { HttpError, hashApiKey, sha256 } from './security.ts';
+import { HttpError, hashApiKey, sha256, ensureAdminFromEnv } from './security.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerOpenAiRoutes } from './routes/openai.ts';
 import { registerStudioRoutes } from './routes/studio.ts';
@@ -219,8 +219,8 @@ export async function buildApp(options: AppOptions = {}) {
   registerAdminRoutes(app, db, config);
 
   app.addHook('onReady', async () => {
-    if (config.adminEmail && config.adminPassword && config.adminPassword.length < 12) {
-      throw new Error('CALO_ADMIN_PASSWORD must be at least 12 characters');
+    if (config.adminEmail && config.adminPassword) {
+      await ensureAdminFromEnv(db, config.adminEmail, config.adminPassword);
     }
   });
 
