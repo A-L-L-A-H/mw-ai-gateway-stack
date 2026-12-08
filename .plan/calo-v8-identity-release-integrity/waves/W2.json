@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-v8-identity-release-integrity",
+  "wave_id": "W2",
+  "title": "Release preflight and model routes tooling",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W2/T01",
+      "code": "P01",
+      "kind": "task",
+      "title": "Create read-only release preflight script with DryRun",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          "scripts/calo-release-preflight.ps1",
+          ".plan/calo-v8-identity-release-integrity/evidence/P01.md"
+        ],
+        "owner_globs": [
+          ".plan/calo-v8-identity-release-integrity/**"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "Default mode is -DryRun; no writes occur without explicit apply flag"
+          },
+          {
+            "id": "INV-02",
+            "rule": "Never prints or logs FIREBASE_TOKEN, service-account keys, or credentials"
+          },
+          {
+            "id": "INV-03",
+            "rule": "Three named checks: backups exist, 12 model_routes present, 0 vendor hits"
+          }
+        ],
+        "do_not": [
+          "Do not modify production env keys",
+          "Do not deploy via SSH; deploy via Coolify only",
+          "Do not write to DB or filesystem in -DryRun mode"
+        ]
+      },
+      "graph": {
+        "depends_on": [
+          "I03",
+          "S03"
+        ]
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W2.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "powershell -NoProfile -Command \"$env:CALO_RELEASE_API_KEY='preflight-self-test'; & ./scripts/calo-release-preflight.ps1 -DryRun\"",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "script exists at scripts/calo-release-preflight.ps1",
+          "-DryRun is default and exits 0",
+          "3 named checks run and report",
+          "evidence/P01.md written",
+          "plan-taskos verify P01 passes",
+          "plan-taskos complete P01 passes"
+        ]
+      },
+      "projections": {
+        "taskos_code": "P01",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/P01.proof.json"
+      }
+    },
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W2/T02",
+      "code": "P02",
+      "kind": "task",
+      "title": "Create idempotent model_routes sync dry-run script",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "human",
+        "risk_tier": "R2",
+        "attempts": 1,
+        "blocked_reason": "VERIFY_FAILED_HUMAN_ESCALATION"
+      },
+      "governance": {
+        "owner_files": [
+          "scripts/calo-model-routes-sync.mjs",
+          ".plan/calo-v8-identity-release-integrity/evidence/P02.md"
+        ],
+        "owner_globs": [
+          ".plan/calo-v8-identity-release-integrity/**"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "--dry-run is default; --apply refuses without --backup-confirmed and reachable DB"
+          },
+          {
+            "id": "INV-02",
+            "rule": "Idempotent: running twice yields same result"
+          },
+          {
+            "id": "INV-03",
+            "rule": "Handles exactly 12 model_routes mappings"
+          }
+        ],
+        "do_not": [
+          "Do not run --apply in V8 scope",
+          "Do not write to DB without --backup-confirmed flag",
+          "Do not print credentials"
+        ]
+      },
+      "graph": {
+        "depends_on": [
+          "P01"
+        ]
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W2.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun scripts/calo-model-routes-sync.mjs --dry-run",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun scripts/calo-model-routes-sync.mjs --apply",
+            "expected_exit_code": 1
+          }
+        ],
+        "acceptance_criteria": [
+          "script exists at scripts/calo-model-routes-sync.mjs",
+          "--dry-run idempotent and exits 0",
+          "12 model_routes mappings handled",
+          "evidence/P02.md written",
+          "plan-taskos verify P02 passes",
+          "plan-taskos complete P02 passes"
+        ]
+      },
+      "projections": {
+        "taskos_code": "P02",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/P02.proof.json"
+      }
+    }
+  ]
+}

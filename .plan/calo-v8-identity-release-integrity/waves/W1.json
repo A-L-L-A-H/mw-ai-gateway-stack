@@ -1,0 +1,302 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "calo-v8-identity-release-integrity",
+  "wave_id": "W1",
+  "title": "Identity handoff and UI hygiene",
+  "tasks": [
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T01",
+      "code": "I03",
+      "kind": "task",
+      "title": "Verify and seal OAuth2 PKCE / cookie / revocation handoff doc",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          "docs/V8-OAUTH2-PKCE-HANDOFF.md",
+          ".plan/calo-v8-identity-release-integrity/evidence/I03.md"
+        ],
+        "owner_globs": [
+          ".plan/calo-v8-identity-release-integrity/**"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "PKCE uses code_challenge_method=S256 only"
+          },
+          {
+            "id": "INV-02",
+            "rule": "Session cookie uses HttpOnly, SameSite=Lax, Secure in production"
+          },
+          {
+            "id": "INV-03",
+            "rule": "Refresh tokens are rotated on every use; reuse invalidates the family"
+          }
+        ],
+        "do_not": [
+          "Do not flip IDENTITY_JWKS_URL in production; V8 ships code only",
+          "Do not store client secrets in the repository",
+          "Do not modify security.ts or identity.ts in this task"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W1.md"
+        ],
+        "adr_files": [
+          ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md"
+        ],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'S256'",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'SameSite'",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "Select-String -Path docs/V8-OAUTH2-PKCE-HANDOFF.md -Pattern 'revocation'",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "Doc contains S256, SameSite, and revocation coverage",
+          "evidence/I03.md written",
+          "plan-taskos verify I03 passes",
+          "plan-taskos complete I03 passes"
+        ]
+      },
+      "projections": {
+        "taskos_code": "I03",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json"
+      }
+    },
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T02",
+      "code": "S01",
+      "kind": "task",
+      "title": "Resolve untracked components/ui kit in avatar repo",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 0
+      },
+      "governance": {
+        "owner_files": [
+          ".plan/calo-v8-identity-release-integrity/evidence/S01.md"
+        ],
+        "owner_globs": [
+          "packages/web/components/ui/*"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "No untracked file under packages/web/components/ui remains after this task"
+          },
+          {
+            "id": "INV-02",
+            "rule": "Zero imports of any packages/web/components/ui file anywhere in packages/"
+          }
+        ],
+        "do_not": [
+          "Do not touch hero.tsx or ui.css; those belong to S02",
+          "Do not stage unrelated files with git add . or git add -A",
+          "Do not delete tracked files"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W1.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "git status --short packages/web/components/ui",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun run typecheck",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "bun run test",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "git status --short packages/web/components/ui shows no untracked files",
+          "typecheck passes",
+          "test passes",
+          "evidence/S01.md written with grep proof of zero imports"
+        ]
+      },
+      "projections": {
+        "taskos_code": "S01",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json"
+      }
+    },
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T03",
+      "code": "S02",
+      "kind": "task",
+      "title": "Decide hero.tsx and ui.css tracking in avatar repo",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "standard",
+        "risk_tier": "R1",
+        "attempts": 1
+      },
+      "governance": {
+        "owner_files": [
+          "packages/web/components/brand/hero.tsx",
+          ".plan/calo-v8-identity-release-integrity/evidence/S02.md"
+        ],
+        "owner_globs": [
+          "packages/web/components/brand/ui.css"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "hero.tsx is either tracked and imported, or explicitly deleted with evidence"
+          },
+          {
+            "id": "INV-02",
+            "rule": "ui.css is either tracked and imported, or explicitly deleted with evidence"
+          }
+        ],
+        "do_not": [
+          "Do not leave hero.tsx or ui.css untracked without a recorded decision",
+          "Do not modify files outside packages/web/components/brand/ and evidence/"
+        ]
+      },
+      "graph": {
+        "depends_on": [
+          "S01"
+        ]
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W1.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "bun run --cwd ../mw-web-avatar typecheck",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "powershell -NoProfile -Command \"if (Test-Path ../mw-web-avatar/packages/web/components/brand/hero.tsx) { exit 1 } else { exit 0 }\"",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "hero.tsx decision recorded in evidence/S02.md",
+          "ui.css decision recorded in evidence/S02.md",
+          "avatar typecheck passes",
+          "hero.tsx no longer present as untracked file"
+        ]
+      },
+      "projections": {
+        "taskos_code": "S02",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/S02.proof.json"
+      }
+    },
+    {
+      "urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W1/T04",
+      "code": "S03",
+      "kind": "task",
+      "title": "Audit CI checkout pin and dependabot in both repos",
+      "lifecycle": {
+        "status": "done",
+        "delivery_stage": "verified_dev",
+        "model_tier": "human",
+        "risk_tier": "R1",
+        "attempts": 3,
+        "blocked_reason": "SCOPE_VIOLATION_MAX_ATTEMPTS"
+      },
+      "governance": {
+        "owner_files": [
+          ".github/workflows/ci.yml",
+          ".github/dependabot.yml",
+          ".plan/calo-v8-identity-release-integrity/evidence/S03.md"
+        ],
+        "owner_globs": [
+          ".plan/calo-v8-identity-release-integrity/**"
+        ],
+        "invariants": [
+          {
+            "id": "INV-01",
+            "rule": "CI checkout action pinned to a major version (e.g. actions/checkout@v4)"
+          },
+          {
+            "id": "INV-02",
+            "rule": "dependabot.yml is tracked and version-pinned where applicable"
+          }
+        ],
+        "do_not": [
+          "Do not modify CI steps beyond pinning versions",
+          "Do not enable auto-merge or auto-deploy"
+        ]
+      },
+      "graph": {
+        "depends_on": []
+      },
+      "knowledge": {
+        "spec_files": [
+          ".plan/calo-v8-identity-release-integrity/specs/W1.md"
+        ],
+        "adr_files": [],
+        "invariant_urns": [],
+        "doc_urns": []
+      },
+      "verification": {
+        "commands": [
+          {
+            "cmd": "git ls-tree -r --name-only origin/dev | Select-String '.github/'",
+            "expected_exit_code": 0
+          },
+          {
+            "cmd": "git ls-tree -r --name-only origin/dev | Select-String '.github/'",
+            "expected_exit_code": 0
+          }
+        ],
+        "acceptance_criteria": [
+          "Checkout action pinned to major version in both repos",
+          "dependabot.yml tracked in both repos",
+          "evidence/S03.md written"
+        ]
+      },
+      "projections": {
+        "taskos_code": "S03",
+        "evidence_ref": ".plan/calo-v8-identity-release-integrity/evidence/S03.proof.json"
+      }
+    }
+  ]
+}

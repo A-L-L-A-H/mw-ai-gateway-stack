@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0.0",
+  "task_urn": "urn:mw:work:local/repo:calo-v8-identity-release-integrity:W3/T01",
+  "code": "P03",
+  "parent_proof_hashes": [
+    "9e068032350db81f7bb30b4a3a8dabf6ee94a265c1877622739bfb529804a8fe"
+  ],
+  "commands": [
+    {
+      "cmd": "bun run --cwd ../mw-web-avatar test:e2e",
+      "exit_code": 0,
+      "duration_ms": 11468,
+      "stdout_sha256": "b7c0eed1fd437885949fe27e5fc750dc73b3807efef43e1b04ef3607e635d2f0",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "\nRunning 2 tests using 1 worker\n\n  ok 1 e2e\\live-chat.spec.ts:3:1 › live chat widget opens with keyboard and streams a local reply (2.6s)\n  ok 2 e2e\\live-chat.spec.ts:45:1 › live chat shows retry after an upstream error (2.3s)\n\n  2 passed (8.3s)\n\n"
+    },
+    {
+      "cmd": "bun run --cwd ../mw-web-avatar test",
+      "exit_code": 0,
+      "duration_ms": 545,
+      "stdout_sha256": "b3e72acbeaa96d7965ccd9e73a918c679aad805e9bf2f069ceb4cc6805a00ae8",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "redacted_excerpt": "bun test v1.4.5 (a7733435c)\n\n"
+    }
+  ],
+  "diff_files": [
+    ".plan/.brain/taskos.sqlite",
+    ".plan/.brain/taskos.sqlite-shm",
+    ".plan/.brain/taskos.sqlite-wal",
+    ".plan/calo-v8-identity-release-integrity/.leases.local.json",
+    ".plan/calo-v8-identity-release-integrity/ADR-001-calo-v8-identity-release-integrity.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/I03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/P01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/P02.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/P03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/P03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S01.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02-hero.tsx.bak",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S02.proof.json",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.md",
+    ".plan/calo-v8-identity-release-integrity/evidence/S03.proof.json",
+    ".plan/calo-v8-identity-release-integrity/manifest.json",
+    ".plan/calo-v8-identity-release-integrity/specs/W0.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W1.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W2.md",
+    ".plan/calo-v8-identity-release-integrity/specs/W3.md",
+    ".plan/calo-v8-identity-release-integrity/waves/W0.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W1.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W2.json",
+    ".plan/calo-v8-identity-release-integrity/waves/W3.json",
+    ".plan/memory/episodes.jsonl"
+  ],
+  "owner_files_verified": true,
+  "acceptance_criteria_state": [
+    {
+      "criterion": "playwright.config.ts exists",
+      "satisfied": true
+    },
+    {
+      "criterion": "e2e/live-chat.spec.ts exists with Cmd/Ctrl+K, stream, Stop, Retry coverage",
+      "satisfied": true
+    },
+    {
+      "criterion": "package.json updated with playwright devDependency and test:e2e script",
+      "satisfied": true
+    },
+    {
+      "criterion": "bunx playwright test e2e/live-chat.spec.ts passes (keyless, local)",
+      "satisfied": true
+    },
+    {
+      "criterion": "bun run test still passes (e2e excluded)",
+      "satisfied": true
+    },
+    {
+      "criterion": "evidence/P03.md written",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos verify P03 passes",
+      "satisfied": true
+    },
+    {
+      "criterion": "plan-taskos complete P03 passes",
+      "satisfied": true
+    }
+  ],
+  "commit_sha": null,
+  "model_tier": "standard",
+  "agent_runtime": "cli",
+  "verified_at": "2026-12-08T14:50:18.327Z",
+  "envelope_sha256": "80788df9ba4f8763aa80f9ea2ce0764586aa6c4c44bd270abe68cd98548b315f"
+}
