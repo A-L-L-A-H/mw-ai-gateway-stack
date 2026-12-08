@@ -35,18 +35,23 @@ function remoteJwks(url: string) {
 
 /**
  * Verifies an RS256 access token minted by mw-identity.
- * Returns null when identity is not configured or the token is not an RS256 JWT,
- * so CALO's own HS256 sessions and API keys keep working unchanged.
+ * Returns null for non-RS256 tokens (HS256 sessions, API keys) so they fall through.
+ * Throws for RS256 tokens when identity is not configured or JWKS verification fails — fail-closed.
  */
 export async function verifyIdentityToken(token: string, config: AppConfig): Promise<IdentityClaims | null> {
-  if (!config.identityJwksUrl) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
+  let header: { alg?: string };
   try {
-    const header = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8')) as { alg?: string };
-    if (header.alg !== 'RS256') return null;
+    header = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8')) as { alg?: string };
   } catch {
     return null;
+  }
+  if (header.alg !== 'RS256') return null;
+
+  // Fail-closed: RS256 token requires configured JWKS URL
+  if (!config.identityJwksUrl) {
+    throw new Error('IDENTITY_JWKS_URL not configured; RS256 token rejected');
   }
 
   try {
@@ -71,7 +76,7 @@ export async function verifyIdentityToken(token: string, config: AppConfig): Pro
       emailVerified: payload.email_verified === true,
     };
   } catch {
-    return null;
+    throw new Error('JWKS verification failed; RS256 token rejected');
   }
 }
 
