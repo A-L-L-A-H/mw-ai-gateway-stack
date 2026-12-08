@@ -69,7 +69,7 @@ export function loadConfig(envSource: NodeJS.ProcessEnv = process.env): AppConfi
     identityJwksUrl: envSource.IDENTITY_JWKS_URL ?? null,
     identityIssuer: envSource.IDENTITY_ISSUER ?? 'mw-identity',
     identityAudience: envSource.IDENTITY_AUDIENCE ?? 'mw-identity',
-    identityTenantClaim: envSource.IDENTITY_TENANT_CLAIM ?? 'tenant_id',
+    identityTenantClaim: envSource.IDENTITY_TENANT_CLAIM ?? 'tid',
     mwPayBaseUrl: envSource.MW_PAY_BASE_URL ?? 'https://pay.e-isp.id',
     mwPayToken: envSource.MW_PAY_TOKEN ?? '',
     mwPayWebhookSecret: envSource.MW_PAY_WEBHOOK_SECRET ?? null,
