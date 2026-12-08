@@ -1,4 +1,13 @@
-name: ai-gateway-stack
+# Project name is assigned by the Coolify project (Ecosystem Contract): no
+# top-level `name:` here, so `docker compose` inherits the deployment name.
+# Upstream images are pinned by default so deploys are reproducible. Operators
+# may override the full image ref (tag or digest) via env, e.g.
+# MAGPIE_IMAGE=ghcr.io/yetone/magpie@sha256:<digest> docker compose up -d.
+# Values mirror the previously deployed tags; :latest is never resolved implicitly.
+x-default-tags: &default-tags
+  MAGPIE_IMAGE: ghcr.io/yetone/magpie:v0.7.2
+  FRELLMAPI_IMAGE: ghcr.io/tashfeenahmed/freellmapi:1.2.3
+  OLLAMA_IMAGE: ollama/ollama:0.13.5
 
 networks:
   ai-gateway-net:
@@ -13,24 +22,28 @@ volumes:
 
 services:
   magpie:
-    image: ghcr.io/yetone/magpie:latest
+    image: ${MAGPIE_IMAGE:-ghcr.io/yetone/magpie:v0.7.2}
     restart: unless-stopped
     environment:
       MAGPIE_WEB_KEY: ${MAGPIE_WEB_KEY:?MAGPIE_WEB_KEY required}
-    command: ['web', '--addr', '0.0.0.0:3430', '--no-open']
+      # Address the CLI inside the container uses to reach this gateway.
+      MAGPIE_ADDR: 127.0.0.1:3430
+      # Public reverse proxy URL (Coolify domain); empty = same-origin.
+      MAGPIE_WEB_URL: ${MAGPIE_WEB_URL:-}
+    command: ['web', '--addr', '0.0.0.0:3430', '--no-open', '--gateway']
     volumes:
       - magpie-config:/config
     networks:
       - ai-gateway-net
     healthcheck:
-      test: ['CMD', '/magpie', 'healthcheck']
+      test: ['CMD', '/magpie', 'healthcheck', '--addr', '127.0.0.1:3430']
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
 
   freellmapi:
-    image: ghcr.io/tashfeenahmed/freellmapi:latest
+    image: ${FRELLMAPI_IMAGE:-ghcr.io/tashfeenahmed/freellmapi:1.2.3}
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -48,7 +61,7 @@ services:
       start_period: 15s
 
   ollama:
-    image: ollama/ollama:latest
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.13.5}
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: 24h
@@ -109,9 +122,10 @@ services:
       ENGINE_HEALTH_WEBHOOK_URL: ${ENGINE_HEALTH_WEBHOOK_URL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://calo.e-isp.id}
       IDENTITY_JWKS_URL: ${IDENTITY_JWKS_URL:-}
-      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-mw-identity}
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-https://identity.apps.e-isp.id}
       IDENTITY_AUDIENCE: ${IDENTITY_AUDIENCE:-mw-identity}
-      IDENTITY_TENANT_CLAIM: ${IDENTITY_TENANT_CLAIM:-tenant_id}
+      IDENTITY_TENANT_CLAIM: ${IDENTITY_TENANT_CLAIM:-tid}
+      MW_ORCHESTRATOR_API_URL: ${MW_ORCHESTRATOR_API_URL:-https://orchestrator.apps.e-isp.id}
       DEV_SANDBOX_ENABLED: 'false'
     volumes:
       - calo-edge-data:/app/data
